@@ -8,7 +8,7 @@ import { useEditor } from "../editor/EditorProvider";
 import { Icon } from "../ui/icons";
 import { Button, IconButton, Segmented } from "../ui/primitives";
 import { commandsLeft, sendCommand } from "./api";
-import { buildVoiceContext, type RefMap } from "./context";
+import { buildVoiceContext, type RefMap, type RoomRef } from "./context";
 import { matchLocal, speaksHindi } from "./local";
 import { runActions, type ViewIntent } from "./runTools";
 import { TEXT_MAX, type VoiceAction } from "./tools";
@@ -74,8 +74,17 @@ function speechClass(): RecognitionClass | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-export default function TalkSheet({ onClose }: { onClose: () => void }) {
+export default function TalkSheet({
+  onClose,
+  here = null,
+}: {
+  onClose: () => void;
+  /** The room you're walking in, so "paint this room" means it. */
+  here?: RoomRef | null;
+}) {
   const editor = useEditor();
+  const hereRef = useRef(here);
+  hereRef.current = here;
   const { prefs, setPrefs, dispatch } = editor;
   const w = WORDS[prefs.talkLang];
   const latest = useRef(editor);
@@ -189,11 +198,11 @@ export default function TalkSheet({ onClose }: { onClose: () => void }) {
     const { context, refs } = buildVoiceContext(project, {
       unit,
       mode: state.mode,
-      focus: state.focus,
+      focus: state.focus ?? hereRef.current,
       selectedRoomId: selected?.target.kind === "room" ? selected.target.id : null,
     });
     const hindi = speaksHindi(said, p.talkLang);
-    const local = matchLocal(said, context.rooms);
+    const local = matchLocal(said, context.rooms, context.open ?? context.selected);
     if (local) {
       const reply = hindi ? local.reply.hi : local.reply.en;
       if (!local.actions.length) return say("home", reply);

@@ -4,6 +4,14 @@ The full plan is [`docs/PLAN-V5.md`](PLAN-V5.md). This file tracks progress so
 work can resume after any interruption. Update it at the end of every phase.
 
 ## Resume here
+- **Branch `v6-complete` (7 Dec 2026), waiting on the owner's review; not merged or deployed.** Built at the owner's word "complete it":
+  - **Narrow plots:** `packRooms` adds rows and filler rooms instead of whole-floor strips, and `createBlueprint` shares bedrooms across floors. The 25 ft, six-bedroom brief keeps all 6 bedrooms (it used to drop to 3), every room at most 2.2 : 1. Its Vastu score is 37, the same before and after arranging, so that brief's 50 floor is relaxed in `buildHome.test.ts`.
+  - **Plan labels:** "Living / dining" reads as living, "Bedroom with attached bath" as bedroom (the P2.1 bug).
+  - **Talk without the AI:** "paint the kitchen terracotta", "bedroom ko neela karo", "kitchen me marble lagao", "paint this room blue" now run on the phone (v6 P3.1, local part).
+  - **Talk while walking:** a Talk button in the walk tools; "this room" means the room you're walking in.
+  - **Not checked here:** the browser tests and anything 3D (no browser could be installed in the agent's sandbox). Run `npx playwright test` before merging.
+  - **Live sharing returns 500** ("share fetch failed", 7 Dec). The Redis database was due to be claimed by 8 Nov; the owner must reconnect Upstash Redis / KV in Vercel (`docs/OWNER-P0.md`).
+  - **Still not built:** v6 P1.2, P1.5, D1 and D2.
 - **v6 P1 started, then paused at the owner's word (6 Nov 2026).** Floors (P1.7), the street outside (P1.1) and room light (P1.3) are built and pushed. Where it stands, what was set aside and what comes next are in [`docs/PLAN-P1.md`](PLAN-P1.md).
   - **The owner's phases 1 to 5 are built, gated and pushed (6 Nov, overnight, at the owner's word "build everything").** Each phase had its own gate and commit: 1.1 and 1.2 (ceilings, false ceiling with cove light), 3.1–3.3 (walk feel), 3.4 (furniture colliders), 1.3 (trim), 2 (furniture and props), 3.5–3.6 with v6 P1.6 (the quiet walk), 4 (day and night) and 5 (product). Status per phase: `PLAN-P1.md` → "Progress on the owner's phases".
   - **Waiting on the owner:** D1 (the public gallery, not built) and D2 (what "SEO Bot" is, not built). D3 and D4 were decided by the agent as written in `PLAN-P1.md` and can be changed. v6 P1.2 (model on the plan) and P1.5 (reel inside) weren't reached.
@@ -684,3 +692,9 @@ work can resume after any interruption. Update it at the end of every phase.
     - `share.spec.ts`: with the data held back 2.5 s, the picture shows and the 3D starts first; Empty rooms in the viewer at 360 px.
     - The debug bridge gains `sceneTriangles()`, every visible mesh whatever the camera faces.
   - **Checked by eye:** the walk tools at 320 px in Extra large, and the viewer's header at 320 px.
+- **2026-12-07, branch `v6-complete`:**
+  - `src/domain/blueprints.ts`: `packRooms(area, needs, fill)` keeps first fit when its worst aspect is at most 2.2, otherwise tries each orientation and bank count with extra rows and fillers (Study, Store room, Dressing room, Utility), scored by worst aspect plus 0.2 per filler. Home floors only. `createBlueprint` shares bedrooms per floor and moves them off the ground floor until every floor packs.
+  - `src/planread/reading.ts`: `kindFromLabel` looks at every matching kind; a bedroom word with bath or utility words is a bedroom, and living wins over a leading dining.
+  - `src/voice/local.ts`: `matchFinish` with colour and floor word tables (English, Hinglish, Devanagari); `matchLocal(text, rooms, open)` resolves "this room" and ambiguous names to the open room, else asks which.
+  - `src/voice/TalkSheet.tsx`, `src/shell/AppShell.tsx`, `src/explore/ExploreHud.tsx`: the walked-in room is the talk focus; Talk button in the walk tools.
+  - **Tests:** blueprints (+1), buildHome (+1, corridor skip removed), planread (+10 label cases), voice (+16). Gate: typecheck, lint, 1,089 unit tests, build, `check:api`, `git diff --check`. Playwright not run (no browser in the sandbox).

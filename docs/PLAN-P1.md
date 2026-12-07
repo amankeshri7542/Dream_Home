@@ -2,6 +2,9 @@
 
 The goals and "done when" lines are in [`COMPETITIVE-V6.md`](COMPETITIVE-V6.md). This is how the owner's "implement it, make it premium" (5 Nov 2026) gets built, in light of what the code does today and the [bench's gaps](screenshots/bench/baseline/GAPS.md).
 
+## Update (7 Dec 2026)
+The narrow-plot layout named under "next" below is built on branch `v6-complete`, with offline paint and floor by voice and talking while walking. Details: `ROADMAP-V5.md` → Resume here. P1.2 and P1.5 are still not built.
+
 ## Where it stands (6 Nov 2026)
 
 **Paused at the owner's word.** The first stage below is finished; nothing further starts until the owner has given the details of the features they want to add. This plan then gets extended with them.

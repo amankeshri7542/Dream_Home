@@ -5915,9 +5915,13 @@ var LABELS = [
   [/\bbed|bedroom|\bm?br\b|master|kids|children|guest|शयन|बेडरूम/i, "bedroom"],
   [/living|drawing|hall|lounge|family|baithak|बैठक|हॉल/i, "living"]
 ];
+var BEDROOM_WORD = /\bbed|bedroom|\bm?br\b|शयन|बेडरूम/i;
 function kindFromLabel(label) {
-  for (const [pattern, kind] of LABELS) if (pattern.test(label)) return kind;
-  return null;
+  const kinds = LABELS.filter(([pattern]) => pattern.test(label)).map(([, kind]) => kind);
+  if (!kinds.length) return null;
+  if (BEDROOM_WORD.test(label) && (kinds.includes("bathroom") || kinds.includes("utility"))) return "bedroom";
+  if (kinds.includes("living") && kinds[0] === "dining") return "living";
+  return kinds[0];
 }
 var num3 = (v, fallback = 0) => typeof v === "number" && Number.isFinite(v) ? v : fallback;
 var unitInterval = (v) => Math.min(1, Math.max(0, num3(v)));

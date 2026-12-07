@@ -203,12 +203,14 @@ export function AppShell() {
   const [photoRequest, setPhotoRequest] = useState<{ id: number } | null>(null);
   const [walkStatus, setWalkStatus] = useState("");
   const [walkFloorId, setWalkFloorId] = useState<string | undefined>();
+  const [walkHere, setWalkHere] = useState<{ floorId: string; roomId: string } | null>(null);
   const onWalkStatus = useCallback(
     ({ floorId, roomId }: { floorId: string; roomId: string | null }) => {
       const floor = editor.project.floors.find((f) => f.id === floorId);
       const room = floor?.rooms.find((r) => r.id === roomId);
       const floorName = editor.project.floors.length > 1 && floor ? ` · ${floor.name}` : "";
       setWalkFloorId(floorId);
+      setWalkHere(room ? { floorId, roomId: room.id } : null);
       setWalkStatus(room ? `${room.name}${floorName}` : `Hallway${floorName}`);
     },
     [editor.project],
@@ -375,7 +377,10 @@ export function AppShell() {
       )}
       {screen === "workspace" && state.overlay === "talk" && (
         <Suspense fallback={null}>
-          <TalkSheet onClose={() => dispatch({ type: "overlay", overlay: null })} />
+          <TalkSheet
+            onClose={() => dispatch({ type: "overlay", overlay: null })}
+            here={explore && state.explore === "walk" ? walkHere : null}
+          />
         </Suspense>
       )}
       {studioOpen && state.overlay === "sunlight" && (
