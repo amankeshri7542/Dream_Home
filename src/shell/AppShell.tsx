@@ -475,15 +475,18 @@ export function AppShell() {
         <TemplateGallery
           onBack={() => setScreen("title")}
           onPreview={onPreview}
-          onBuild={async (project, template) => {
-            if (!(await adopt(project, `Start a ${template.name.toLowerCase()}`))) return;
+          onBuild={async (project, chosen) => {
+            // "Your cosy bungalow", but "Your Goan villa": place names keep their capitals.
+            const named = chosen.proper ? chosen.name : chosen.name.toLowerCase();
+            const article = /^[aeiou]/i.test(named) ? "an" : "a";
+            if (!(await adopt(project, `Start ${article} ${named}`))) return;
             dispatch({ type: "choose-floor", floor: "all" });
             enterWorkspace();
             constructionReveal();
             if (editor.prefs.tourSeen)
               dispatch({
                 type: "notify",
-                text: `Ta-da! Your ${template.name.toLowerCase()} is ready. Tap any room to make it yours.`,
+                text: `Ta-da! Your ${named} is ready. Tap any room to make it yours.`,
                 tone: "success",
               });
             startTourIfNew();

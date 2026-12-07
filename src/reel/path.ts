@@ -3,6 +3,7 @@
 // camera moves through it. Moves are kept in orbit terms (target, turn, tilt,
 // distance) and eased, so turns stay round and push-ins feel steady.
 import { mainDoor } from "../domain/entrance";
+import { buildColliders, EYE_HEIGHT, VISITOR_RADIUS, type Segment } from "../explore/walkPhysics";
 import type { Floor, Project, Room } from "../domain/types";
 import { DEFAULT_VIEW } from "../editor/state";
 import { aerialPose, frameBox, orbitPoint } from "../photo/framing";
@@ -16,7 +17,7 @@ import { REEL_FOV, REEL_MOODS, REEL_STYLES, type ReelMood, type ReelStyle } from
 const DEG = Math.PI / 180;
 
 export type Orbit = { target: Vec3; azimuth: number; polar: number; distance: number };
-export type ShotKind = "establish" | "approach" | "reveal" | "room" | "night" | "end";
+export type ShotKind = "establish" | "approach" | "walk" | "reveal" | "room" | "night" | "end";
 export type ReelShot = {
   kind: ShotKind;
   /** Shots with the same scene share a view and light: nothing changes between them. */
@@ -133,6 +134,80 @@ function keepClear<T extends Pick<ReelShot, "from" | "to" | "ease">>(shot: T, bo
 /** The text "your living room" from a room's name (first letter lowered, unless it's an acronym). */
 const lowerFirst = (s: string) => (s.length > 1 && s[1] === s[1].toLowerCase() ? s[0].toLowerCase() + s.slice(1) : s);
 
+// ---------------------------------------------------------------------------
+// The walk in: from the porch, through the front door, into the first room at
+// eye level. The rules are a calm cameraman's: eye height, no bob, no turning,
+// at most WALK_TOP m/s, and slower still through the door.
+// ---------------------------------------------------------------------------
+/** Metres per second: the top walking speed, and the speed through the doorway. */
+export const WALK_TOP = 1.0;
+export const WALK_DOOR = 0.7;
+/** Centimetres: where the walk starts outside the wall line (on the porch), and the most it goes in. */
+const WALK_OUTSIDE = 20;
+const WALK_IN_MAX = 100;
+const WALK_IN_MIN = 70;
+/** The camera keeps this far (cm) from walls, door jambs and large furniture. */
+export const WALK_CLEARANCE = VISITOR_RADIUS + 6;
+/** Looks this far ahead (m), a few degrees down, as people do walking into a room. */
+const LOOK_AHEAD = 3;
+const LOOK_DOWN = 5 * DEG;
+
+/** Distance (cm) from a point to the nearest collider's surface. */
+function clearance(segments: Segment[], x: number, z: number): number {
+  let best = Infinity;
+  for (const s of segments) {
+    const dx = s.bx - s.ax,
+      dz = s.bz - s.az;
+    const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1)));
+    best = Math.min(best, Math.hypot(x - (s.ax + dx * t), z - (s.az + dz * t)) - s.half);
+  }
+  return best;
+}
+
+export type EntryWalk = {
+  floorId: string;
+  /** Plot centimetres, at floor level. */
+  from: { x: number; z: number };
+  to: { x: number; z: number };
+  /** Where along the walk (0–1) the doorway is. */
+  door: number;
+};
+
+/**
+ * The straight walk in through the main door, or null when there's no clear
+ * way in (no door, or furniture right behind it). Stops before anything it
+ * would come too close to.
+ */
+export function entryWalk(project: Project): EntryWalk | null {
+  const door = mainDoor(project);
+  if (!door) return null;
+  const segments = buildColliders(project, door.floorId, [], { furniture: true }).segments;
+  // Inward is away from the outside side of the wall.
+  const n = door.axis === "x" ? { x: 0, z: -door.out } : { x: -door.out, z: 0 };
+  const centre = door.axis === "x" ? { x: door.along, z: door.line } : { x: door.line, z: door.along };
+  const at = (k: number) => ({ x: centre.x + n.x * k, z: centre.z + n.z * k });
+  for (let k = -WALK_OUTSIDE; k <= 0; k += 5) if (clearance(segments, at(k).x, at(k).z) < WALK_CLEARANCE) return null;
+  let inward = 0;
+  for (let k = 5; k <= WALK_IN_MAX; k += 5) {
+    if (clearance(segments, at(k).x, at(k).z) < WALK_CLEARANCE) break;
+    inward = k;
+  }
+  if (inward < WALK_IN_MIN) return null;
+  return { floorId: door.floorId, from: at(-WALK_OUTSIDE), to: at(inward), door: WALK_OUTSIDE / (WALK_OUTSIDE + inward) };
+}
+
+/**
+ * Seconds the walk takes so that, with the shot's smooth start and stop, it
+ * never passes WALK_TOP and crosses the doorway at WALK_DOOR at most.
+ */
+export function walkSeconds(walk: EntryWalk): number {
+  const metres = Math.hypot(walk.to.x - walk.from.x, walk.to.z - walk.from.z) / 100;
+  // The eased walk's speed is (π/2)·sin(πt) times the average; the doorway is crossed at t.
+  const t = Math.acos(1 - 2 * walk.door) / Math.PI;
+  const average = Math.min(WALK_TOP / (Math.PI / 2), WALK_DOOR / ((Math.PI / 2) * Math.sin(Math.PI * t)));
+  return metres / average;
+}
+
 export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
   const { aspect, style, mood } = options;
   const light = REEL_MOODS[mood];
@@ -171,10 +246,43 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
     house,
   );
 
-  // 2. The approach (grand tour): from the street, a push-in to the front door.
+  // 2. The grand tour goes in at the front door: a walk at eye level from the
+  //    porch into the first room. Where the way in is blocked, it pushes in to
+  //    the door from the street instead.
   const door = style === "grand" ? mainDoor(project) : null;
   const ground = [...project.floors].sort((a, b) => a.elevation - b.elevation)[0];
-  if (door && ground) {
+  const walk = style === "grand" ? entryWalk(project) : null;
+  if (walk && ground) {
+    const world = (p: { x: number; z: number }, y: number): Vec3 => [p.x / 100 - project.plot.width / 200, y, p.z / 100 - project.plot.depth / 200];
+    const eye = floorBase(ground) + EYE_HEIGHT / 100;
+    const dir = { x: walk.to.x - walk.from.x, z: walk.to.z - walk.from.z };
+    const len = Math.hypot(dir.x, dir.z);
+    // The camera sits LOOK_AHEAD behind what it looks at: its azimuth points back along the walk.
+    const azimuth = Math.atan2(-dir.x / len, -dir.z / len);
+    const polar = Math.PI / 2 - LOOK_DOWN;
+    const aim = (p: { x: number; z: number }): Orbit => {
+      const camera = world(p, eye);
+      const target: Vec3 = [
+        camera[0] - LOOK_AHEAD * Math.sin(polar) * Math.sin(azimuth),
+        camera[1] - LOOK_AHEAD * Math.cos(polar),
+        camera[2] - LOOK_AHEAD * Math.sin(polar) * Math.cos(azimuth),
+      ];
+      return { target, azimuth, polar, distance: LOOK_AHEAD };
+    };
+    drafts.push({
+      kind: "walk",
+      scene: sceneKey("walk", light.hour),
+      view: { ...outside, world: true, streetLife: false, walkFloorId: walk.floorId },
+      hour: light.hour,
+      finish: light.finish,
+      from: aim(walk.from),
+      to: aim(walk.to),
+      ease: "inOut",
+      glow: 0.4,
+      status: "Stepping inside…",
+      seconds: walkSeconds(walk),
+    });
+  } else if (door && ground) {
     const [x, z] = door.axis === "x" ? [door.along, door.line] : [door.line, door.along];
     const at: Vec3 = [x / 100 - project.plot.width / 200, floorBase(ground) + 1.05, z / 100 - project.plot.depth / 200];
     const facing = door.axis === "x" ? (door.out > 0 ? 0 : Math.PI) : door.out > 0 ? Math.PI / 2 : -Math.PI / 2;

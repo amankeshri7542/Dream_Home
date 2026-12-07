@@ -258,6 +258,44 @@
     text-align: center;
     font-size: calc(18px * var(--dh-text));
   }
+  /* Homes from across India: the region over the name, and a line on what makes it that region's home. */
+  .dh-template-region {
+    color: var(--dh-terracotta-700);
+    font-size: calc(11.5px * var(--dh-text));
+    font-style: normal;
+    font-weight: 650;
+    letter-spacing: 0.02em;
+  }
+  .dh-template-wait {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--dh-radius-md);
+    background: var(--dh-paper-0);
+    opacity: 0.6;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .dh-template-wait {
+      animation: dh-breathe 1.4s ease-in-out infinite alternate;
+    }
+  }
+  @keyframes dh-breathe {
+    from {
+      opacity: 0.35;
+    }
+    to {
+      opacity: 0.8;
+    }
+  }
+  .dh-gallery-story,
+  .dh-gallery-note {
+    margin: 0;
+    color: var(--dh-ink-muted);
+    font-size: calc(13.5px * var(--dh-text));
+    line-height: 1.4;
+  }
+  .dh-gallery-note {
+    color: var(--dh-ink);
+  }
   .dh-gallery-error {
     color: var(--dh-crimson-700);
     font-size: calc(14px * var(--dh-text));

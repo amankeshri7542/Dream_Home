@@ -11,7 +11,10 @@ import type { EditResult, Project } from "../domain/types";
 import { TEMPLATES, buildTemplate } from "../onboarding/templates";
 import { homeBox, plotBox, roomBox } from "../scene/camera/poses";
 import { PEAK, SAMPLE_RATE, makeMusic, swara } from "./music";
-import { insideBox, overlayAlpha, reelPath, scrimAt, shotCamera, tourRooms, type ReelPath } from "./path";
+import { WALK_DOOR, WALK_TOP, entryWalk, insideBox, overlayAlpha, reelPath, scrimAt, shotCamera, tourRooms, type ReelPath } from "./path";
+import { INDIAN_HOMES, buildIndianHome } from "../onboarding/regional";
+import { VISITOR_RADIUS, buildColliders } from "../explore/walkPhysics";
+import { mainDoor } from "../domain/entrance";
 import { qrModules } from "./qr";
 import { MOOD_ORDER, MUSIC_ORDER, REEL_STYLES, reelCaption, reelQuality, type ReelStyle } from "./settings";
 
@@ -48,6 +51,9 @@ function homes(): Project[] {
 }
 const HOMES = homes();
 const paths = (style: ReelStyle) => HOMES.map((p) => ({ project: p, path: reelPath(p, { aspect: STORY, style, mood: "golden", livedIn: true }) }));
+
+/** Where in the walk's time (0–1) it crosses the doorway, for the eased walk. */
+const doorAt = (route: { door: number }) => Math.acos(1 - 2 * route.door) / Math.PI;
 
 /** Camera samples through every shot. */
 function* samples(path: ReelPath) {
@@ -87,6 +93,8 @@ describe("reelPath", () => {
     expect(kinds.indexOf("reveal")).toBeLessThan(kinds.indexOf("room"));
     // The end card carries straight on from the night shot; every other cut dissolves.
     for (const [i, shot] of path.shots.entries()) expect(shot.fadeIn === 0).toBe(i === 0 || shot.kind === "end");
+    // The grand tour goes in at the front door (or up to it, when the way in is blocked).
+    expect(kinds[1] === "walk" || kinds[1] === "approach").toBe(true);
     // The quick reel: no approach and no night shot.
     const quick = paths("quick")[0].path.shots.map((s) => s.kind);
     expect(quick).toEqual(["establish", "reveal", "room", "room", "end"]);
@@ -124,7 +132,9 @@ describe("reelPath", () => {
           // What the camera looks at is on the diorama.
           expect(insideBox(target, { min: [plot.min[0], -1, plot.min[2]], max: [plot.max[0], plot.max[1] + 12, plot.max[2]] }, 0.5)).toBe(true);
           expect(position[1]).toBeGreaterThan(0.5);
-          // Never inside the walls (or, in a room shot, below the cut).
+          // Never inside the walls (or, in a room shot, below the cut). The walk
+          // in is the one shot that goes through the front door, and has its own test.
+          if (shot.kind === "walk") continue;
           expect(insideBox(position, homeBox(project, shot.view), 0.2)).toBe(false);
           if (shot.kind === "room") {
             const room = roomBox(project, shot.view, shot.room!.floorId, shot.room!.roomId)!;
@@ -132,6 +142,67 @@ describe("reelPath", () => {
           }
         }
       }
+  });
+
+  it("walks in through the front door like a calm cameraman: eye height, no turning, slow at the door, clear of walls", () => {
+    const indian = INDIAN_HOMES.map((h) => buildIndianHome(h)).flatMap((r) => (r.ok ? [r.project] : []));
+    let walks = 0;
+    for (const project of [...HOMES, ...indian]) {
+      const path = reelPath(project, { aspect: STORY, style: "grand", mood: "golden", livedIn: true });
+      expect(path.seconds).toBeCloseTo(15, 6);
+      const walk = path.shots.find((s) => s.kind === "walk");
+      const route = entryWalk(project);
+      // A walk exactly when there's a clear way in; otherwise the push-in to the door.
+      expect(!!walk).toBe(!!route);
+      expect(path.shots.some((s) => s.kind === "approach")).toBe(!route);
+      if (!walk || !route) continue;
+      walks++;
+      expect(walk.view.walkFloorId).toBe(route.floorId);
+      expect(walk.from.azimuth).toBe(walk.to.azimuth);
+      expect(walk.from.polar).toBe(walk.to.polar);
+      const { segments } = buildColliders(project, route.floorId, [], { furniture: true });
+      const clear = (x: number, z: number) => {
+        // Back to plot centimetres.
+        const cx = (x + project.plot.width / 200) * 100,
+          cz = (z + project.plot.depth / 200) * 100;
+        let best = Infinity;
+        for (const s of segments) {
+          const dx = s.bx - s.ax,
+            dz = s.bz - s.az;
+          const t = Math.max(0, Math.min(1, ((cx - s.ax) * dx + (cz - s.az) * dz) / (dx * dx + dz * dz || 1)));
+          best = Math.min(best, Math.hypot(cx - (s.ax + dx * t), cz - (s.az + dz * t)) - s.half);
+        }
+        return best;
+      };
+      const steps = 100;
+      const at = (i: number) => shotCamera(walk, i / steps).position;
+      const eye = at(0)[1];
+      for (let i = 0; i <= steps; i++) {
+        const p = at(i);
+        // Eye height, with no bob.
+        expect(p[1]).toBeCloseTo(eye, 9);
+        expect(clear(p[0], p[2])).toBeGreaterThanOrEqual(VISITOR_RADIUS);
+        if (i === 0) continue;
+        const q = at(i - 1);
+        const speed = Math.hypot(p[0] - q[0], p[2] - q[2]) / (walk.duration / steps);
+        expect(speed).toBeLessThanOrEqual(WALK_TOP * 1.01);
+      }
+      // Through the doorway, slower still.
+      const u = doorAt(route),
+        e = 1e-4;
+      const [a, b] = [shotCamera(walk, u - e).position, shotCamera(walk, u + e).position];
+      const doorSpeed = Math.hypot(b[0] - a[0], b[2] - a[2]) / (2 * e * walk.duration);
+      expect(doorSpeed).toBeLessThanOrEqual(WALK_DOOR * 1.01);
+      // It starts outside the front wall (on the porch) and ends at least 70 cm inside.
+      const door = mainDoor(project)!;
+      const outside = (p: number[]) => {
+        const cm = door.axis === "x" ? (p[2] + project.plot.depth / 200) * 100 : (p[0] + project.plot.width / 200) * 100;
+        return (cm - door.line) * door.out;
+      };
+      expect(outside(at(0))).toBeGreaterThan(10);
+      expect(outside(at(steps))).toBeLessThanOrEqual(-70);
+    }
+    expect(walks).toBeGreaterThan(HOMES.length / 2);
   });
 
   it("the room shots frame their room: it sits in the middle of the picture", () => {
