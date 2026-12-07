@@ -146,6 +146,9 @@ test("reel: from Share on a phone, the video ends with the home's new link", asy
   const id = Object.values(links)[0]?.id;
   expect(id).toMatch(/^[A-Za-z0-9]{10}$/);
   await expect(studio.getByText(new RegExp(`/h/${id} #DreamHome`))).toBeVisible();
+  // The link is shown on its own too, to copy or open.
+  await expect(studio.getByRole("textbox", { name: "Your home’s link" })).toHaveValue(new RegExp(`/h/${id}$`));
+  await expect(studio.getByRole("button", { name: "Copy link" })).toBeVisible();
   await noOverflow(page);
   // Back in the share sheet, the same link.
   await studio.getByRole("button", { name: "Close video studio" }).click();
@@ -227,3 +230,42 @@ for (const device of ["desktop", "phone"] as const)
     expect(video.box).toBe("ftyp");
     expect(filmed.ms).toBeLessThan(device === "phone" ? 90_000 : 30_000);
   });
+
+test("reel: a home changed since sharing ends on its link updated, and a dead link is replaced", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize(mobile);
+  await reelTest(page, { width: 180, height: 320, seconds: 1, samples: 1 });
+  await seed(page, { ...createPreset("compact"), name: "Gupta House" });
+  await expect.poll(() => bridge(page, (dh) => dh?.ready ?? false)).toBe(true);
+  const makeVideo = async () => {
+    await page.getByRole("button", { name: "Share your home", exact: true }).click();
+    await page.getByRole("dialog", { name: "Share your home" }).getByRole("button", { name: "Make a video" }).click();
+    const studio = page.getByRole("dialog", { name: "Video studio" });
+    await studio.getByRole("radio", { name: "Quick 8 s" }).click();
+    const link = studio.getByRole("switch", { name: "Show link at the end" });
+    if ((await link.getAttribute("aria-checked")) !== "true") await link.click();
+    await studio.getByRole("button", { name: "Make my video" }).click();
+    await expect(studio.getByRole("button", { name: "Save" })).toBeVisible({ timeout: 90_000 });
+    const value = await studio.getByRole("textbox", { name: "Your home’s link" }).inputValue();
+    await studio.getByRole("button", { name: "Close video studio" }).click();
+    return value.split("/h/")[1];
+  };
+  const first = await makeVideo();
+  // Rename the home: the same link now opens the new version.
+  await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem("dream-home.project.v2")!);
+    raw.name = "Gupta Niwas";
+    localStorage.setItem("dream-home.project.v2", JSON.stringify(raw));
+  });
+  await page.reload();
+  await expect.poll(() => bridge(page, (dh) => dh?.ready ?? false)).toBe(true);
+  expect(await makeVideo()).toBe(first);
+  const shared = await page.evaluate(async (id) => (await (await fetch(`/api/share/${id}`)).json()) as { project: { name: string } }, first);
+  expect(shared.project.name).toBe("Gupta Niwas");
+  // The server forgot the link: the next video makes a new one instead of a dead QR code.
+  await page.route(`**/api/share/${first}/stats`, (route) =>
+    route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ ok: false, reason: "missing", message: "This home isn’t available." }) }),
+  );
+  const next = await makeVideo();
+  expect(next).not.toBe(first);
+});

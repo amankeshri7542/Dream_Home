@@ -10,7 +10,7 @@ import { Chips, Ring } from "../photo/PhotoStudio";
 import { BADGES, homeScore } from "../insights/score";
 import { vastuReport } from "../insights/vastu";
 import { linkFor, shareUrl } from "../share/links";
-import { publishHome } from "../share/publish";
+import { liveLink } from "../share/publish";
 import { Icon } from "../ui/icons";
 import { Button, Field, IconButton } from "../ui/primitives";
 import {
@@ -39,7 +39,7 @@ type Phase =
   | { kind: "setup" }
   | { kind: "linking" }
   | { kind: "filming" }
-  | { kind: "done"; blob: Blob; link: string | null; note: string }
+  | { kind: "done"; blob: Blob; link: string | null; note: string; audio: boolean }
   | { kind: "unsupported" };
 
 const TITLE_MAX = 40;
@@ -83,6 +83,16 @@ export default function ReelStudio({
 
   useEffect(() => () => (url ? URL.revokeObjectURL(url) : undefined), [url]);
   const latest = useRef({ onScene, onCancel, filming: false });
+  const filmStart = useRef(0);
+  const player = useRef<HTMLVideoElement>(null);
+  const [sound, setSound] = useState(false);
+  useEffect(() => setSound(false), [url]);
+  const fraction = progress?.fraction ?? 0;
+  // Time left, once enough frames are made to judge the pace (the first shot compiles shaders).
+  const left =
+    phase.kind === "filming" && fraction > 0.08 && fraction < 0.97
+      ? Math.max(5, Math.ceil(((performance.now() - filmStart.current) * (1 - fraction)) / fraction / 5000) * 5)
+      : null;
   latest.current = { onScene, onCancel, filming: phase.kind === "filming" };
 
   // The live view: the finished home in the mood's light (filming takes it over, shot by shot).
@@ -122,14 +132,16 @@ export default function ReelStudio({
   };
 
   const make = async () => {
-    let link = showLink && existing ? shareUrl(existing.id) : null;
+    let link: string | null = null;
     let note = "";
-    if (showLink && !existing) {
+    if (showLink) {
+      // Checked every time: the link must open this home as it is now.
       setPhase({ kind: "linking" });
-      const res = await publishHome(project, homes.activeId, { showName: true, showCity: false }, capture);
+      const res = await liveLink(project, homes.activeId, capture);
       if (res.ok) link = shareUrl(res.link.id);
       else note = `${res.message} The video ends with the Dream Home address instead.`;
     }
+    filmStart.current = performance.now();
     setPhase({ kind: "filming" });
     const scored = homeScore(project, { shared: !!link, vastu: project.vastu ? (vastuReport(project)?.score ?? null) : null });
     const outcome = await render({
@@ -144,7 +156,7 @@ export default function ReelStudio({
     });
     if ("blob" in outcome) {
       if (!outcome.audio && music !== "none") note = [note, "This device made the video without music."].filter(Boolean).join(" ");
-      return setPhase({ kind: "done", blob: outcome.blob, link, note });
+      return setPhase({ kind: "done", blob: outcome.blob, link, note, audio: outcome.audio });
     }
     if (outcome.error === "unsupported") return setPhase({ kind: "unsupported" });
     setPhase({ kind: "setup" });
@@ -157,17 +169,38 @@ export default function ReelStudio({
     const file = new File([blob], fileName, { type: "video/mp4" });
     // The caption goes on the clipboard first, ready to paste into the post. No
     // waiting: phones open the share sheet only straight after a tap.
-    void navigator.clipboard
-      ?.writeText(caption)
-      .then(() => notify("Caption copied. Paste it with your video.", "success"))
-      .catch(() => undefined);
+    const copied = navigator.clipboard?.writeText(caption).then(
+      () => true,
+      () => false,
+    ) ?? Promise.resolve(false);
+    const saved = () => {
+      download(blob, fileName);
+      void copied.then((ok) =>
+        notify(
+          ok
+            ? `Video saved to your downloads. The caption${link ? " with your link" : ""} is copied: paste it with the video.`
+            : "Video saved to your downloads.",
+          "success",
+        ),
+      );
+    };
     if (navigator.canShare?.({ files: [file] })) {
+      void copied.then((ok) => ok && notify("Caption copied. Paste it with your video.", "success"));
       navigator.share({ files: [file], title: title || project.name, text: caption }).catch((error) => {
-        if (!(error instanceof DOMException && error.name === "AbortError")) download(blob, fileName);
+        if (!(error instanceof DOMException && error.name === "AbortError")) saved();
       });
       return;
     }
-    download(blob, fileName);
+    // This browser can't share a video file (most desktops): save it instead and say so.
+    saved();
+  };
+  const copyLink = async (link: string) => {
+    try {
+      await navigator.clipboard.writeText(link);
+      notify("Link copied. Paste it in WhatsApp or anywhere.", "success");
+    } catch {
+      notify("Press and hold the link to copy it.");
+    }
   };
 
   return (
@@ -224,7 +257,7 @@ export default function ReelStudio({
         )}
         {phase.kind === "linking" && (
           <div className="dh-photo-progress" role="status" aria-live="polite">
-            <p>Making your link…</p>
+            <p>{existing ? "Checking your link…" : "Making your link…"}</p>
           </div>
         )}
         {phase.kind === "filming" && (
@@ -234,6 +267,7 @@ export default function ReelStudio({
               <div role="status" aria-live="polite">
                 <Ring fraction={progress?.fraction ?? 0} />
                 <p>{progress?.status ?? "Getting the cameras ready…"}</p>
+                {left !== null && <small className="dh-reel-left">About {left < 60 ? `${left} seconds` : `${Math.round(left / 60)} min`} left. Keep this screen open.</small>}
               </div>
               <Button variant="secondary" onClick={onCancel}>
                 Cancel
@@ -243,7 +277,36 @@ export default function ReelStudio({
         )}
         {phase.kind === "done" && (
           <div className="dh-photo-result dh-reel-result">
-            <video src={url} controls playsInline loop autoPlay muted aria-label={`Video of ${title || project.name}`} />
+            <div className="dh-reel-player">
+              <video
+                ref={player}
+                src={url}
+                controls
+                playsInline
+                loop
+                autoPlay
+                muted={!sound}
+                aria-label={`Video of ${title || project.name}`}
+              />
+              {phase.audio && !sound && (
+                <Button
+                  variant="secondary"
+                  icon={Icon.sound}
+                  className="dh-reel-sound"
+                  onClick={() => {
+                    setSound(true);
+                    const video = player.current;
+                    if (!video) return;
+                    // Muted autoplay is the browser's rule; the music is in the file.
+                    video.muted = false;
+                    video.currentTime = 0;
+                    void video.play().catch(() => undefined);
+                  }}
+                >
+                  Play with sound
+                </Button>
+              )}
+            </div>
             {phase.note && <p className="dh-photo-note">{phase.note}</p>}
             <div className="dh-photo-actions">
               <Button variant="primary" size="lg" icon={Icon.share} onClick={() => share(phase.blob, phase.link)}>
@@ -253,6 +316,17 @@ export default function ReelStudio({
                 Save
               </Button>
             </div>
+            {phase.link && (
+              <div className="dh-reel-link">
+                <input readOnly value={phase.link} aria-label="Your home’s link" onFocus={(e) => e.currentTarget.select()} />
+                <Button variant="secondary" icon={Icon.duplicate} onClick={() => void copyLink(phase.link!)}>
+                  Copy link
+                </Button>
+                <a className="dh-btn dh-btn-ghost dh-btn-md" href={phase.link} target="_blank" rel="noopener noreferrer">
+                  Open
+                </a>
+              </div>
+            )}
             <p className="dh-photo-note">Sharing copies a caption to paste with it: “{reelCaption(phase.link)}”</p>
             <Button variant="ghost" full icon={Icon.sparkle} onClick={() => setPhase({ kind: "setup" })}>
               Make another

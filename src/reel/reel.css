@@ -51,4 +51,42 @@
   .dh-reel-studio .dh-field input {
     width: 100%;
   }
+  /* The finished video's link: shown, copyable and openable, not only inside the caption. */
+  .dh-reel-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .dh-reel-link input {
+    flex: 1 1 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--dh-line-strong);
+    border-radius: var(--dh-radius-md);
+    background: var(--dh-paper-2);
+    color: var(--dh-ink);
+    font-size: calc(14px * var(--dh-text));
+    text-overflow: ellipsis;
+  }
+  .dh-reel-link a {
+    min-height: 44px;
+  }
+  .dh-reel-player {
+    position: relative;
+    display: grid;
+    justify-items: center;
+  }
+  .dh-reel-sound {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    min-height: 44px;
+  }
+  .dh-reel-left {
+    color: var(--dh-ink-muted);
+    font-size: calc(13px * var(--dh-text));
+  }
 }

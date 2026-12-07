@@ -47,11 +47,21 @@ export function ShareSheet({
   useEffect(() => {
     if (!link) return;
     let live = true;
-    void shareStats(link.id, link.token).then((r) => live && r.ok && setStats({ views: r.views, remixes: r.remixes }));
+    void shareStats(link.id, link.token).then((r) => {
+      if (!live) return;
+      if (r.ok) return setStats({ views: r.views, remixes: r.remixes });
+      // The link is gone on the server (stopped elsewhere, or the store was
+      // reset): don't offer a dead link; offer a new one.
+      if (r.reason === "missing" || r.reason === "forbidden") {
+        forgetLink(homeId);
+        setLink(null);
+        setProblem("Your old link stopped working. Make a new one below.");
+      }
+    });
     return () => {
       live = false;
     };
-  }, [link]);
+  }, [link, homeId]);
 
   const make = async () => {
     setProblem("");
