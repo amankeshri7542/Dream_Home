@@ -4,7 +4,7 @@ The full plan is [`docs/PLAN-V5.md`](PLAN-V5.md). This file tracks progress so
 work can resume after any interruption. Update it at the end of every phase.
 
 ## Resume here
-- **Branch `v6-complete` (7 Dec 2026), waiting on the owner's review; not merged or deployed.** Built at the owner's word "complete it":
+- **Branch `v6-complete` merged into `main` and live (7 Dec 2026, 7:50 PM IST, at the owner's word "push the changes to main").** The owner reviews on the live site. Built at the owner's word "complete it":
   - **Narrow plots:** `packRooms` adds rows and filler rooms instead of whole-floor strips, and `createBlueprint` shares bedrooms across floors. The 25 ft, six-bedroom brief keeps all 6 bedrooms (it used to drop to 3), every room at most 2.2 : 1. Its Vastu score is 37, the same before and after arranging, so that brief's 50 floor is relaxed in `buildHome.test.ts`.
   - **Plan labels:** "Living / dining" reads as living, "Bedroom with attached bath" as bedroom (the P2.1 bug).
   - **Talk without the AI:** "paint the kitchen terracotta", "bedroom ko neela karo", "kitchen me marble lagao", "paint this room blue" now run on the phone (v6 P3.1, local part).
@@ -707,3 +707,4 @@ work can resume after any interruption. Update it at the end of every phase.
   - **Tests:** blueprints (+1), buildHome (+1, corridor skip removed), planread (+10 label cases), voice (+16). Gate: typecheck, lint, 1,089 unit tests, build, `check:api`, `git diff --check`. Playwright not run (no browser in the sandbox).
 - **2026-12-07, v6-complete round 2:** Homes from across India (`src/onboarding/regional.ts`, the gallery's "Across India" tab, 11 tests); v6 P1.5 walk-in shot (`entryWalk`, `walkSeconds`, `walk` shot kind, 1 new test, the "never inside" test now skips it). Gate: typecheck, lint, 1,101 unit tests, build, check:api, diff --check. Browser tests not run (no browser in the sandbox).
 - **2026-12-07, v6-complete round 3:** v6 P3.4 hand-over sheet (`handover.ts`, 5 tests; `SharePlan` page switch), v6 P3.3 Match a photo (`colourMatch.ts`, 7 tests; `MatchPhoto.tsx`), Will your own piece fit (`ownPiece.ts`, 11 tests; `OwnPiece.tsx`). New browser specs in `editor.spec.ts` (the paints and floors page) and `modes.spec.ts` (Match a photo, Will it fit), not run. Gate: typecheck, lint, 1,124 unit tests, build, check:api, diff --check.
+- **2026-12-07, merged:** PR #1 (`v6-complete`) merged into `main` at the owner's word; the production deploy is ready and the live site serves the new build. Browser tests still not run.
