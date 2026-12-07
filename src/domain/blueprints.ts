@@ -76,14 +76,42 @@ function homeNeeds(beds: number, complete: boolean): Need[] {
     { kind: "bathroom", name: "Bathroom", minimum: 150 },
   ];
 }
-/** Partition a unit into rooms beside a continuous private passage. */
+/** Longest a packed room may be for its width before the layout counts as a corridor. */
+const STRIP = 2.2;
+/** When rooms would be strips, rows are added until a room is at most this long for its width. */
+const FILL_ASPECT = 1.7;
+/** Useful rooms that take a row's spare cells on a long, narrow floor. */
+const FILLERS: Need[] = [
+  { kind: "utility", name: "Study", minimum: 0 },
+  { kind: "utility", name: "Store room", minimum: 0 },
+  { kind: "utility", name: "Dressing room", minimum: 0 },
+  { kind: "utility", name: "Utility", minimum: 0 },
+];
+const worstAspect = (rooms: Array<{ bounds: Rect }>) =>
+  Math.max(...rooms.map(({ bounds: b }) => Math.max(b.w, b.d) / Math.min(b.w, b.d)));
+/**
+ * Partition a unit into rooms beside a continuous private passage.
+ *
+ * With `fill` (one household's floors), a layout whose rooms would be strips
+ * (a 2.7 m × 13 m bedroom on a 25 ft plot) gets more rows, and the spare
+ * cells become a study, store or dressing room, so every room keeps a
+ * liveable shape.
+ */
 function packRooms(
   area: Rect,
   needs: Need[],
+  fill = false,
 ): Array<{ need: Need; bounds: Rect }> | null {
   if (!needs.length) return [];
   // Try both orientations and one/two room banks. Rank compact, usable rooms,
   // never silently remove a requested room to make the layout fit.
+  let first = true;
+  const best: { rooms: Array<{ need: Need; bounds: Rect }> | null; score: number } = { rooms: null, score: Infinity };
+  const consider = (rooms: Array<{ need: Need; bounds: Rect }>, fillers: number) => {
+    // A spare room costs a little, so a layout that needs none wins a near tie.
+    const score = worstAspect(rooms) + 0.2 * fillers;
+    if (score < best.score - 0.01) Object.assign(best, { rooms, score });
+  };
   for (const rotated of [false, true]) {
     const width = rotated ? area.d : area.w;
     const depth = rotated ? area.w : area.d;
@@ -91,21 +119,34 @@ function packRooms(
       const passage = 100;
       const bankWidth = down((width - passage) / banks);
       if (bankWidth < Math.max(...needs.map((n) => n.minimum))) continue;
-      const rows = Math.ceil(needs.length / banks);
-      const rowDepth = down(depth / rows);
+      let rows = Math.ceil(needs.length / banks);
+      let rowDepth = down(depth / rows);
       if (rowDepth < Math.max(...needs.map((n) => n.minimum))) continue;
-      return needs.map((need, index) => {
-        const column = index % banks,
-          row = Math.floor(index / banks);
-        const x = banks === 2 && column === 1 ? bankWidth + passage : 0;
-        const bounds = rotated
-          ? box(area.x + row * rowDepth, area.z + x, rowDepth, bankWidth)
-          : box(area.x + x, area.z + row * rowDepth, bankWidth, rowDepth);
-        return { need, bounds };
-      });
+      const place = (list: Need[]) =>
+        list.map((need, index) => {
+          const column = index % banks,
+            row = Math.floor(index / banks);
+          const x = banks === 2 && column === 1 ? bankWidth + passage : 0;
+          const bounds = rotated
+            ? box(area.x + row * rowDepth, area.z + x, rowDepth, bankWidth)
+            : box(area.x + x, area.z + row * rowDepth, bankWidth, rowDepth);
+          return { need, bounds };
+        });
+      const plain = place(needs);
+      // The first layout that fits is today's; it stays whenever its rooms keep a good shape.
+      if (!fill || (first && worstAspect(plain) <= STRIP)) return plain;
+      first = false;
+      consider(plain, 0);
+      if (worstAspect(plain) <= STRIP) continue;
+      // Too long: add rows until each cell keeps a good shape, and fill the spare cells.
+      rows = Math.max(rows, Math.ceil(depth / (FILL_ASPECT * bankWidth)));
+      rowDepth = down(depth / rows);
+      const spare = rows * banks - needs.length;
+      if (spare > FILLERS.length || rowDepth < Math.max(...needs.map((n) => n.minimum))) continue;
+      consider(place([...needs, ...FILLERS.slice(0, spare)]), spare);
     }
   }
-  return null;
+  return best.rooms;
 }
 
 export function createBlueprint(request: BlueprintRequest): EditResult {
@@ -238,6 +279,31 @@ export function createBlueprint(request: BlueprintRequest): EditResult {
   )
     return fail("the shared stairs and open space");
   let bedroomNumber = 0;
+  // One household: bedrooms are shared out evenly, lower floors first. When the
+  // ground floor can't hold its share beside the living room and kitchen (a
+  // narrow plot), it gives bedrooms to the floors above, so the count asked for
+  // is kept wherever the plot allows it.
+  const homeArea = box(0, coreDepth, frontage, depth - coreDepth);
+  const floorNeeds = (i: number, beds: number) => {
+    const needs = homeNeeds(beds, i === 0);
+    if (i > 0 && !beds)
+      needs.unshift({ kind: "living", name: "Family lounge", minimum: 270 });
+    return needs;
+  };
+  const share = (total: number, count: number) =>
+    Array.from({ length: count }, (_, i) => Math.floor(total / count) + (i < total % count ? 1 : 0));
+  let bedsPerFloor = share(request.bedrooms, floors);
+  if (kind === "home" && floors > 1) {
+    const fits = (plan: number[]) => plan.every((beds, i) => packRooms(homeArea, floorNeeds(i, beds), true));
+    if (!fits(bedsPerFloor))
+      for (let ground = bedsPerFloor[0] - 1; ground >= 0; ground--) {
+        const plan = [ground, ...share(request.bedrooms - ground, floors - 1)];
+        if (fits(plan)) {
+          bedsPerFloor = plan;
+          break;
+        }
+      }
+  }
   for (let i = 0; i < floors; i++) {
     const floor: Project["floors"][number] = {
       id: floorIds[i],
@@ -251,7 +317,7 @@ export function createBlueprint(request: BlueprintRequest): EditResult {
     };
     project.floors.push(floor);
     const insert = (unitId: string, area: Rect, needs: Need[]) => {
-      const packed = packRooms(area, needs);
+      const packed = packRooms(area, needs, kind === "home");
       if (!packed) return false;
       for (const { need, bounds } of packed)
         floor.rooms.push({
@@ -269,14 +335,8 @@ export function createBlueprint(request: BlueprintRequest): EditResult {
     if (kind === "blank") continue;
     if (kind === "home") {
       floor.unitAreas.push({ unitId: "home", bounds: { ...floor.footprint } });
-      const beds =
-        Math.floor(request.bedrooms / floors) +
-        (i < request.bedrooms % floors ? 1 : 0);
-      const needs = homeNeeds(beds, i === 0);
-      if (i > 0 && !beds)
-        needs.unshift({ kind: "living", name: "Family lounge", minimum: 270 });
       if (
-        !insert("home", box(0, coreDepth, frontage, depth - coreDepth), needs)
+        !insert("home", homeArea, floorNeeds(i, bedsPerFloor[i]))
       )
         return fail(`${request.bedrooms} bedrooms on ${floors} floors`);
       continue;

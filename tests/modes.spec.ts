@@ -207,3 +207,81 @@ test("a bedroom gets its own attached bathroom from the action bar, and undo rem
   await undo(page);
   await expect.poll(async () => (await stored(page)).floors[0].rooms.some((r) => r.attachedTo)).toBe(false);
 });
+
+/** A solid-colour PNG, made here so the test needs no picture file. */
+async function solidPng(hex: string, size = 16): Promise<Buffer> {
+  const { deflateSync } = await import("node:zlib");
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (buf: Buffer) => {
+    let c = 0xffffffff;
+    for (const b of buf) c = crcTable[(c ^ b) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  header.set([8, 2, 0, 0, 0], 8); // 8-bit RGB
+  const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: size }, () => [r, g, b]).flat())]);
+  const pixels = deflateSync(Buffer.concat(Array.from({ length: size }, () => row)));
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", pixels), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("match a photo: a sage paint card paints the room sage, in one undoable step", async ({ page }) => {
+  await page.setViewportSize(mobile);
+  const project = family();
+  await seed(page, project);
+  const bedroom = project.floors[0].rooms.find((r) => r.kind === "bedroom")!;
+  await enterRoom(page, bedroom.name);
+  await roomTab(page, "Colours").click();
+  await expect(page.getByRole("button", { name: "Match a photo" })).toBeVisible();
+  await page.getByTestId("match-photo-input").setInputFiles({ name: "card.png", mimeType: "image/png", buffer: await solidPng("#c9d3c0") });
+  const colours = page.getByRole("list", { name: "Colours in your photo" });
+  await expect(colours).toContainText("Sage");
+  await expect(colours).toContainText("A close match");
+  await colours.getByRole("button", { name: `Paint ${bedroom.name} Sage` }).click();
+  await expect.poll(async () => (await stored(page)).floors[0].rooms.find((r) => r.id === bedroom.id)?.wallColor).toBe("sage");
+  await expect(colours.getByRole("button", { name: `${bedroom.name} is already Sage` })).toBeDisabled();
+  await undo(page);
+  await expect.poll(async () => (await stored(page)).floors[0].rooms.find((r) => r.id === bedroom.id)?.wallColor).toBeUndefined();
+  // Not a photo: a friendly line, nothing changes.
+  await page.getByTestId("match-photo-input").setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await expect(page.getByText("Choose a photo: a paint card, a cushion or your sofa.")).toBeVisible();
+});
+
+test("will it fit: the family's own sofa swaps in for the drawn one, in one undoable step", async ({ page }) => {
+  await page.setViewportSize(mobile);
+  const project = family();
+  await seed(page, project);
+  const living = project.floors[0].rooms.find((r) => r.kind === "living")!;
+  await enterRoom(page, living.name);
+  await roomTab(page, "Furniture").click();
+  await page.getByText("Will your own piece fit?").click();
+  await page.getByLabel("Your piece").selectOption({ label: "Sofa" });
+  // A size we can't read gets a question, not a guess.
+  await page.getByLabel("Width").fill("75");
+  await page.getByLabel("Depth").fill("3 ft");
+  await page.getByRole("button", { name: "Will it fit?" }).click();
+  await expect(page.getByText("Width: Is 75 in inches or cm?")).toBeVisible();
+  await page.getByLabel("Width").fill("7 ft");
+  await page.getByRole("button", { name: "Will it fit?" }).click();
+  await expect(page.getByText(/^Yes, it fits/)).toBeVisible();
+  await page.getByRole("button", { name: /your sofa$/ }).click();
+  await expect
+    .poll(async () => (await stored(page)).floors[0].rooms.find((r) => r.id === living.id)?.furniture?.find((i) => i.catalogId === "sofa-3"))
+    .toMatchObject({ w: 213, d: 91 });
+  await undo(page);
+  await expect.poll(async () => (await stored(page)).floors[0].rooms.find((r) => r.id === living.id)?.furniture).toBeUndefined();
+});

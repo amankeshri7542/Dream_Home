@@ -2,6 +2,9 @@
 
 The goals and "done when" lines are in [`COMPETITIVE-V6.md`](COMPETITIVE-V6.md). This is how the owner's "implement it, make it premium" (5 Nov 2026) gets built, in light of what the code does today and the [bench's gaps](screenshots/bench/baseline/GAPS.md).
 
+## Update (7 Dec 2026)
+The narrow-plot layout named under "next" below is built on branch `v6-complete`, with offline paint and floor by voice and talking while walking. P1.5 (the reel walks in) and eight homes from across India followed the same day. Details: `ROADMAP-V5.md` → Resume here. P1.2 is still not built: it needs the owner's eye.
+
 ## Where it stands (6 Nov 2026)
 
 **Paused at the owner's word.** The first stage below is finished; nothing further starts until the owner has given the details of the features they want to add. This plan then gets extended with them.
@@ -15,7 +18,7 @@ The goals and "done when" lines are in [`COMPETITIVE-V6.md`](COMPETITIVE-V6.md).
 | P1.2 Model on the plan | Not started |
 | P1.6 Quiet walk | Not started in the app. A draft small plan is set aside (below) |
 | P1.4 Close-up kit | Not started in the app. Draft curtains and remodelled pieces are set aside (below) |
-| P1.5 Reel goes inside | Not started |
+| P1.5 Reel goes inside | **Done (7 Dec),** bar the owner's eye and a phone filming test. Speed, eye-height and clearance rules are tests |
 | Fresh critic against the baseline | Not run. It belongs after the kit, so the judgement is of the whole look |
 
 **Not measured yet:** how any of this runs on a real phone (P0.2). A floor's full light solve took 28–48 ms on the owner's Mac. The limit of 150 ms assumes a phone is about four times slower, which is still a guess.

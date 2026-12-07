@@ -203,12 +203,14 @@ export function AppShell() {
   const [photoRequest, setPhotoRequest] = useState<{ id: number } | null>(null);
   const [walkStatus, setWalkStatus] = useState("");
   const [walkFloorId, setWalkFloorId] = useState<string | undefined>();
+  const [walkHere, setWalkHere] = useState<{ floorId: string; roomId: string } | null>(null);
   const onWalkStatus = useCallback(
     ({ floorId, roomId }: { floorId: string; roomId: string | null }) => {
       const floor = editor.project.floors.find((f) => f.id === floorId);
       const room = floor?.rooms.find((r) => r.id === roomId);
       const floorName = editor.project.floors.length > 1 && floor ? ` · ${floor.name}` : "";
       setWalkFloorId(floorId);
+      setWalkHere(room ? { floorId, roomId: room.id } : null);
       setWalkStatus(room ? `${room.name}${floorName}` : `Hallway${floorName}`);
     },
     [editor.project],
@@ -375,7 +377,10 @@ export function AppShell() {
       )}
       {screen === "workspace" && state.overlay === "talk" && (
         <Suspense fallback={null}>
-          <TalkSheet onClose={() => dispatch({ type: "overlay", overlay: null })} />
+          <TalkSheet
+            onClose={() => dispatch({ type: "overlay", overlay: null })}
+            here={explore && state.explore === "walk" ? walkHere : null}
+          />
         </Suspense>
       )}
       {studioOpen && state.overlay === "sunlight" && (
@@ -470,15 +475,18 @@ export function AppShell() {
         <TemplateGallery
           onBack={() => setScreen("title")}
           onPreview={onPreview}
-          onBuild={async (project, template) => {
-            if (!(await adopt(project, `Start a ${template.name.toLowerCase()}`))) return;
+          onBuild={async (project, chosen) => {
+            // "Your cosy bungalow", but "Your Goan villa": place names keep their capitals.
+            const named = chosen.proper ? chosen.name : chosen.name.toLowerCase();
+            const article = /^[aeiou]/i.test(named) ? "an" : "a";
+            if (!(await adopt(project, `Start ${article} ${named}`))) return;
             dispatch({ type: "choose-floor", floor: "all" });
             enterWorkspace();
             constructionReveal();
             if (editor.prefs.tourSeen)
               dispatch({
                 type: "notify",
-                text: `Ta-da! Your ${template.name.toLowerCase()} is ready. Tap any room to make it yours.`,
+                text: `Ta-da! Your ${named} is ready. Tap any room to make it yours.`,
                 tone: "success",
               });
             startTourIfNew();

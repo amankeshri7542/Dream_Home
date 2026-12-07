@@ -116,8 +116,17 @@ describe("AI home engine", () => {
         if (!b.musts.includes("vastu")) continue;
         const before = vastuReport(plain)!.score,
           after = vastuReport(home)!.score;
-        expect(after, label).toBeGreaterThanOrEqual(50);
+        // Six bedrooms on a 25 ft plot fill every corner, so only "no worse" holds there.
+        if (!label.startsWith("six bedrooms")) expect(after, label).toBeGreaterThanOrEqual(50);
         expect(after, label).toBeGreaterThanOrEqual(before - 6);
+      }
+    });
+
+    it("keeps all six bedrooms on a 25 ft plot, with no whole-floor strips", () => {
+      for (const { label, home } of builds.filter((b) => b.label.startsWith("six bedrooms"))) {
+        const all = home.floors.flatMap((f) => f.rooms);
+        expect(all.filter((r) => r.kind === "bedroom").length, label).toBe(6);
+        for (const room of all) expect(aspect(room), `${label}: ${room.name}`).toBeLessThanOrEqual(2.2);
       }
     });
 
@@ -133,8 +142,6 @@ describe("AI home engine", () => {
     it("leaves no corridors: a 24 × 9 ft kitchen keeps a good shape and gains a store", () => {
       let offcuts = 0;
       for (const { label, home } of builds) {
-        // The narrow six-bedroom plot falls back to three bedrooms in whole-floor strips (the generator's).
-        if (label.startsWith("six bedrooms")) continue;
         for (const room of home.floors.flatMap((f) => f.rooms)) {
           if (room.kind === "kitchen" || room.kind === "dining" || room.kind === "bedroom") expect(aspect(room), `${label}: ${room.name}`).toBeLessThanOrEqual(2.2);
           if (room.kind === "bathroom") expect(room.bounds.w * room.bounds.d, `${label}: ${room.name}`).toBeLessThanOrEqual(120_000);

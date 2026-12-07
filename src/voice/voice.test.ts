@@ -259,8 +259,58 @@ describe("answering on the phone", () => {
     expect(which.reply.en).toBe("Which one? Bedroom 1, Bedroom 2, Bedroom 3.");
   });
 
-  it.each([["make the kitchen bigger"], ["Bedroom ko neela karo"], ["add a pooja room near the entrance"], ["open the garage"], ["night lights for the garden"], [""]])(
+  it.each([["make the kitchen bigger"], ["paint the kitchen like a beach house"], ["add a pooja room near the entrance"], ["open the garage"], ["night lights for the garden"], ["kitchen floor bahut sundar karo"], [""]])(
     "leaves “%s” to the AI",
     (said) => expect(matchLocal(said, s.context.rooms)).toBeNull(),
   );
+
+  describe("paints a room and changes its floor without the AI", () => {
+    const living = s.ref("Living room");
+    it.each([
+      ["paint the kitchen blue", kitchen, "dusty-blue"],
+      ["Paint the living room walls sage", living, "sage"],
+      ["make the kitchen dark blue", kitchen, "navy"],
+      ["kitchen ko peela karo", kitchen, "ochre"],
+      ["kitchen ki deewar gulabi kar do", kitchen, "blush"],
+      ["रसोई को नीला करो", kitchen, "dusty-blue"],
+      ["रसोई की दीवारें सफ़ेद कर दो", kitchen, "warm-white"],
+      ["living room ko hara rang do", living, "sage"],
+    ])("“%s” paints the room", (said, room, paint) => {
+      expect(matchLocal(said, s.context.rooms)?.actions).toEqual([act("paint_walls", { room, paint })]);
+    });
+
+    it.each([
+      ["make the kitchen floor marble", kitchen, "marble"],
+      ["change the living room floor to wood", living, "oak"],
+      ["put kota stone in the kitchen", kitchen, "kota"],
+      ["kitchen ka floor tiles karo", kitchen, "vitrified"],
+      ["kitchen me marble lagao", kitchen, "marble"],
+      ["रसोई का फ़र्श मार्बल करो", kitchen, "marble"],
+    ])("“%s” changes the floor", (said, room, material) => {
+      expect(matchLocal(said, s.context.rooms)?.actions).toEqual([act("set_floor", { room, material })]);
+    });
+
+    it("paints the room you're in, and asks which when it can't tell", () => {
+      const bed2 = s.ref("Bedroom 2");
+      expect(matchLocal("paint this room blue", s.context.rooms, bed2)?.actions).toEqual([act("paint_walls", { room: bed2, paint: "dusty-blue" })]);
+      expect(matchLocal("इस कमरे को गुलाबी करो", s.context.rooms, bed2)?.actions[0].input).toEqual({ room: bed2, paint: "blush" });
+      // "the bedroom" while standing in one means that one.
+      expect(matchLocal("Bedroom ko neela karo", s.context.rooms, bed2)?.actions[0].input.room).toBe(bed2);
+      const which = matchLocal("Bedroom ko neela karo", s.context.rooms)!;
+      expect(which.actions).toEqual([]);
+      expect(which.reply.en).toBe("Which one? Bedroom 1, Bedroom 2, Bedroom 3.");
+      // "this room" with no room open goes to the AI.
+      expect(matchLocal("paint this room blue", s.context.rooms)).toBeNull();
+      expect(matchLocal("paint bedroom 1 navy", s.context.rooms)?.actions[0].input).toEqual({ room: s.ref("Bedroom 1"), paint: "navy" });
+    });
+
+    it("runs as one undoable step that paints the walls", () => {
+      const answer = matchLocal("paint the kitchen terracotta", s.context.rooms)!;
+      const out = run(s.project, s.refs, answer.actions);
+      expect(out.project).toBeTruthy();
+      const room = out.project!.floors.flatMap((f) => f.rooms).find((r) => r.kind === "kitchen")!;
+      expect(room.wallColor).toBe("terracotta");
+      expect(answer.reply).toEqual({ en: "Painted Kitchen terracotta.", hi: "Kitchen को Terracotta रंग दिया।" });
+    });
+  });
 });

@@ -7,6 +7,7 @@ import { Joystick } from "./Joystick";
 import { requestFloor, walkInput } from "./walkInput";
 import { MiniPlan } from "./MiniPlan";
 import { BeforeAfter } from "./BeforeAfter";
+import { TalkButton } from "../voice/TalkButton";
 import { dayOfYear, shortDate, sunCalendar } from "../insights/solar";
 import "./explore.css";
 
@@ -148,6 +149,8 @@ export function ExploreHud({
             </Button>
             {/* Before and after: the rooms as built, then as lived in. */}
             <BeforeAfter empty={state.bare} className="dh-hud-btn" onChange={(on) => dispatch({ type: "bare", on })} />
+            {/* Change the room you're standing in: "paint this room blue". */}
+            <TalkButton place="top" />
             {finePointer && (
               <Button variant="secondary" className="dh-hud-btn" icon={Icon.orbitView} onClick={() => walkInput.lockPointer?.()}>
                 Look with the mouse

@@ -93,6 +93,26 @@ describe("deterministic building blueprints", () => {
         ).toHaveLength(bedrooms);
     }
   });
+  it("fits six bedrooms on a 25 ft plot over three floors, with no strip rooms", () => {
+    const result = createBlueprint(
+      request({ widthCm: 760, depthCm: 1820, marginCm: 60, floors: 3, bedrooms: 6 }),
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const rooms = result.project.floors.flatMap((f) => f.rooms);
+    expect(rooms.filter((r) => r.kind === "bedroom")).toHaveLength(6);
+    for (const r of rooms)
+      expect(
+        Math.max(r.bounds.w, r.bounds.d) / Math.min(r.bounds.w, r.bounds.d),
+        r.name,
+      ).toBeLessThanOrEqual(2.2);
+    // The ground floor gave bedrooms to the floors above to keep its living room and kitchen.
+    const beds = result.project.floors.map(
+      (f) => f.rooms.filter((r) => r.kind === "bedroom").length,
+    );
+    expect(beds[0]).toBeLessThan(2);
+    expect(validateProject(result.project)).toEqual([]);
+  });
   it("supports eight floors, four flats with four bedrooms each and eight shops", () => {
     for (const kind of ["apartments", "market"] as const) {
       const result = createBlueprint(

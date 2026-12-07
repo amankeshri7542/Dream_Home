@@ -90,10 +90,19 @@ const LABELS: [RegExp, ReadingKind][] = [
   [/\bbed|bedroom|\bm?br\b|master|kids|children|guest|शयन|बेडरूम/i, "bedroom"],
   [/living|drawing|hall|lounge|family|baithak|बैठक|हॉल/i, "living"],
 ];
-/** The room type a label names, if it clearly names one. */
+/** A bedroom by name, not just a word like "master" or "guest" that also names a bathroom. */
+const BEDROOM_WORD = /\bbed|bedroom|\bm?br\b|शयन|बेडरूम/i;
+/**
+ * The room type a label names, if it clearly names one. Combined labels keep
+ * the room that matters: "Living / dining" is the living room, and "Bedroom
+ * with attached bath" or "Guest bed / study" is a bedroom.
+ */
 export function kindFromLabel(label: string): ReadingKind | null {
-  for (const [pattern, kind] of LABELS) if (pattern.test(label)) return kind;
-  return null;
+  const kinds = LABELS.filter(([pattern]) => pattern.test(label)).map(([, kind]) => kind);
+  if (!kinds.length) return null;
+  if (BEDROOM_WORD.test(label) && (kinds.includes("bathroom") || kinds.includes("utility"))) return "bedroom";
+  if (kinds.includes("living") && kinds[0] === "dining") return "living";
+  return kinds[0];
 }
 
 const num = (v: unknown, fallback = 0) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);

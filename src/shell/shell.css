@@ -617,6 +617,98 @@
     font-size: calc(13.5px * var(--dh-text));
     line-height: 1.45;
   }
+  /* Will your own piece fit: the size form and its answer. */
+  .dh-ownpiece {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--dh-space-2);
+  }
+  .dh-ownpiece > .dh-btn {
+    align-self: flex-start;
+  }
+  .dh-ownpiece-size {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--dh-space-2);
+  }
+  .dh-ownpiece :is(input, select) {
+    min-height: 44px;
+  }
+  .dh-ownpiece-answer {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--dh-space-2);
+  }
+  .dh-ownpiece-answer:empty {
+    display: none;
+  }
+  .dh-ownpiece-yes,
+  .dh-ownpiece-no {
+    margin: 0;
+    color: var(--dh-ink);
+    font-size: calc(14.5px * var(--dh-text));
+    line-height: 1.45;
+  }
+  .dh-ownpiece-yes {
+    display: flex;
+    gap: var(--dh-space-2);
+    align-items: flex-start;
+    font-weight: 600;
+  }
+  .dh-ownpiece-yes svg {
+    flex: none;
+    margin-top: 2px;
+  }
+  /* Match a photo: the photo's colour beside our nearest paint. */
+  .dh-match {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--dh-space-2);
+  }
+  .dh-match-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--dh-space-2);
+  }
+  .dh-match-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 48px;
+  }
+  .dh-match-pair {
+    display: flex;
+    flex: none;
+  }
+  .dh-match-pair > span {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 2px solid var(--dh-paper-0);
+    box-shadow: 0 0 0 1px var(--dh-line-strong);
+  }
+  .dh-match-pair > span + span {
+    margin-left: -8px;
+  }
+  .dh-match-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    font-size: calc(14px * var(--dh-text));
+    color: var(--dh-ink-soft);
+  }
+  .dh-match-text strong {
+    color: var(--dh-ink);
+    font-size: calc(15px * var(--dh-text));
+  }
   .dh-room-stat {
     display: flex;
     align-items: center;

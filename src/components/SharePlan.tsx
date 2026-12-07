@@ -2,8 +2,17 @@ import { useEffect, useState } from "react";
 import { Download, Share2, Check } from "lucide-react";
 import type { Project } from "../domain/types";
 import { floorName, type Language, type Unit } from "../domain/display";
-import { download, planImage } from "../domain/export";
+import { download, planImage, svgImage } from "../domain/export";
+import { buildFinishesSvg } from "../domain/handover";
+import { Segmented } from "../ui/primitives";
 import { DialogHeading } from "./Controls";
+
+/** The plan with room sizes, or the paints, floors and ceilings for the painter and tiler. */
+type Page = "plan" | "finishes";
+const PAGES: { value: Page; label: string }[] = [
+  { value: "plan", label: "Plan" },
+  { value: "finishes", label: "Paints and floors" },
+];
 export default function SharePlan({
   project,
   unit,
@@ -16,10 +25,12 @@ export default function SharePlan({
   onClose: () => void;
 }) {
   const [floorId, setFloorId] = useState(project.floors[0].id);
+  const [page, setPage] = useState<Page>("plan");
   const [prepared, setPrepared] = useState<{
     project: Project;
     unit: Unit;
     floorId: string;
+    page: Page;
     file: File;
     url: string;
   } | null>(null);
@@ -30,7 +41,8 @@ export default function SharePlan({
   const current =
     prepared?.project === project &&
     prepared.unit === unit &&
-    prepared.floorId === activeFloor
+    prepared.floorId === activeFloor &&
+    prepared.page === page
       ? prepared
       : null;
   const file = current?.file ?? null,
@@ -38,11 +50,25 @@ export default function SharePlan({
   useEffect(() => {
     const controller = new AbortController();
     let url = "";
-    planImage(project, unit, activeFloor, controller.signal)
+    const floorNumber =
+      project.floors.findIndex((floor) => floor.id === activeFloor) + 1;
+    const making =
+      page === "plan"
+        ? planImage(project, unit, activeFloor, controller.signal)
+        : Promise.resolve()
+            .then(() => buildFinishesSvg(project, unit, activeFloor))
+            .then((svg) =>
+              svgImage(
+                svg,
+                `dream-home-paints-and-floors-${floorNumber}.png`,
+                controller.signal,
+              ),
+            );
+    making
       .then((file) => {
         if (controller.signal.aborted) return;
         url = URL.createObjectURL(file);
-        setPrepared({ project, unit, floorId: activeFloor, file, url });
+        setPrepared({ project, unit, floorId: activeFloor, page, file, url });
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted)
@@ -56,7 +82,10 @@ export default function SharePlan({
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [project, unit, activeFloor]);
+  }, [project, unit, activeFloor, page]);
+  const floorLabel = floorName(
+    project.floors.findIndex((floor) => floor.id === activeFloor),
+  );
   const canShare =
     !!file && !!navigator.canShare && navigator.canShare({ files: [file] });
   async function share() {
@@ -65,7 +94,10 @@ export default function SharePlan({
       await navigator.share({
         files: [file],
         title: "Dream-Home",
-        text: "An idea for our home. Let’s talk about it.",
+        text:
+          page === "plan"
+            ? "An idea for our home. Let’s talk about it."
+            : "The paints, floors and ceilings for our home, room by room.",
       });
       setMessage("Sharing completed.");
     } catch (e) {
@@ -85,9 +117,18 @@ export default function SharePlan({
       <div className="share-body">
         <p className="supporting">
           {
-            "Take the idea to your family or architect. Each floor gets a clear image with room sizes, homes and shared spaces."
+            "Take the idea to your family or architect. Each floor gets a clear image with room sizes. Paints and floors lists every room’s paint, floor and ceiling for your painter and tiler."
           }
         </p>
+        <Segmented
+          label="What to share"
+          value={page}
+          options={PAGES}
+          onChange={(next) => {
+            setPage(next);
+            setMessage("");
+          }}
+        />
         {project.floors.length > 1 && (
           <label className="select-label">
             Floor to share
@@ -110,17 +151,25 @@ export default function SharePlan({
           {preview ? (
             <img
               src={preview}
-              alt={`Preview of ${floorName(project.floors.findIndex((floor) => floor.id === activeFloor))} plan`}
+              alt={
+                page === "plan"
+                  ? `Preview of ${floorLabel} plan`
+                  : `Preview of ${floorLabel} paints and floors`
+              }
             />
           ) : (
-            <span>{"Preparing this floor…"}</span>
+            <span>
+              {page === "plan"
+                ? "Preparing this floor…"
+                : "Listing the paints and floors…"}
+            </span>
           )}
         </div>
         <div className="share-actions">
           {canShare && (
             <button className="primary-button" onClick={() => void share()}>
               <Share2 size={18} aria-hidden />
-              {"Share this floor"}
+              {page === "plan" ? "Share this floor" : "Share this list"}
             </button>
           )}
           <button
@@ -136,7 +185,7 @@ export default function SharePlan({
             }}
           >
             <Download size={18} aria-hidden />
-            {"Download floor image"}
+            {page === "plan" ? "Download floor image" : "Download the list"}
           </button>
         </div>
         {message && (

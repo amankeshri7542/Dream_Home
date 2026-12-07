@@ -208,6 +208,17 @@ describe("sanitizeReading", () => {
       ["Sit out", "open"],
       ["Staircase", "stairs"],
       ["Store", "utility"],
+      // Combined labels keep the room that matters.
+      ["Living / dining", "living"],
+      ["Drawing-cum-dining", "living"],
+      ["Dining / hall", "living"],
+      ["Kitchen / dining", "kitchen"],
+      ["Bedroom with attached bath", "bedroom"],
+      ["M. Bed + toilet", "bedroom"],
+      ["Guest bed / study", "bedroom"],
+      ["Guest WC", "bathroom"],
+      ["Master toilet", "bathroom"],
+      ["Pooja / store", "pooja"],
     ];
     for (const [label, kind] of cases) expect([label, kindFromLabel(label)]).toEqual([label, kind]);
     expect(kindFromLabel("Room 7")).toBeNull();
