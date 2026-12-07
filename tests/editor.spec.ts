@@ -455,6 +455,23 @@ test("PNG export is a real image and native sharing is safely mocked", async ({
       () => (window as unknown as { sharedPlan: unknown }).sharedPlan,
     ),
   ).toEqual({ count: 1, type: "image/png" });
+  // The handover sheet: every room's paint, floor and ceiling.
+  await page
+    .getByRole("radiogroup", { name: "What to share" })
+    .getByRole("radio", { name: "Paints and floors" })
+    .click();
+  await expect(
+    page.getByRole("img", { name: "Preview of Ground floor paints and floors" }),
+  ).toBeVisible();
+  const listing = page.waitForEvent("download");
+  await page
+    .getByRole("button", { name: "Download the list", exact: true })
+    .click();
+  const list = await readFile((await (await listing).path())!);
+  await writeFile("test-results/review-finishes.png", list);
+  expect(
+    list.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+  ).toBe(true);
 });
 
 test("corrupt storage stays intact and storage failures leave editing available", async ({

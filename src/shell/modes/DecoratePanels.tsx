@@ -48,6 +48,9 @@ import {
   Swatches,
 } from "../../ui/primitives";
 import { MakeItNice } from "../../ai/MakeItNice";
+import { ownPiecesFor } from "../../domain/ownPiece";
+import { MatchPhoto } from "./MatchPhoto";
+import { OwnPiece } from "./OwnPiece";
 
 const CATEGORY_LABELS: Record<string, string> = {
   sleep: "Beds",
@@ -202,6 +205,14 @@ export function DecorateRoomPanel({
           >
             <FurnitureCatalog room={room} floorId={floorId} />
           </Section>
+          {room.kind !== "shop" && ownPiecesFor(room.kind).length > 0 && (
+            <Section
+              title="Will your own piece fit?"
+              description="Type its size, see where it goes"
+            >
+              <OwnPiece room={room} floorId={floorId} />
+            </Section>
+          )}
           <Section
             title={`Furniture in ${room.name}`}
             description={`${items.length} piece${items.length === 1 ? "" : "s"}`}
@@ -291,6 +302,7 @@ export function DecorateRoomPanel({
               )
             }
           />
+          <MatchPhoto room={room} floorId={floorId} />
           <Swatches
             label="Floor"
             value={roomFloorMaterial(room, stylePreset(project))}

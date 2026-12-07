@@ -17,7 +17,7 @@ import {
   unitLabel,
   type Unit,
 } from "./display";
-const escape = (value: string) =>
+export const escape = (value: string) =>
   value.replace(
     /[&<>"']/g,
     (character) =>
@@ -29,14 +29,14 @@ const escape = (value: string) =>
         "'": "&apos;",
       })[character]!,
   );
-const wrap = (value: string, limit: number) => {
+export const wrap = (value: string, limit: number) => {
   const characters = Array.from(value);
   return Array.from(
     { length: Math.max(1, Math.ceil(characters.length / limit)) },
     (_, i) => characters.slice(i * limit, (i + 1) * limit).join(""),
   );
 };
-const fit = (value: string, width: number, average: number) =>
+export const fit = (value: string, width: number, average: number) =>
   Array.from(value).length > width / (average * 1.8)
     ? ` textLength="${Math.min(width, Array.from(value).length * average)}" lengthAdjust="spacingAndGlyphs"`
     : "";
@@ -139,16 +139,28 @@ export function buildPlanSvg(
     <text data-footer="true" x="54" y="${height - 24}" font-size="14" fill="#677a6b">Concept only. Review access, light, structure and local rules with your architect.</text></g></svg>`;
 }
 
-export async function planImage(
+export function planImage(
   project: Project,
   unit: Unit,
   floorId = project.floors[0].id,
   signal?: AbortSignal,
 ): Promise<File> {
-  const svg = buildPlanSvg(project, unit, floorId),
-    url = URL.createObjectURL(
-      new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
-    );
+  return svgImage(
+    buildPlanSvg(project, unit, floorId),
+    `dream-home-floor-${project.floors.findIndex((floor) => floor.id === floorId) + 1}.png`,
+    signal,
+  );
+}
+
+/** Draws one of our page SVGs into a PNG file (plan images, the finishes sheet). */
+export async function svgImage(
+  svg: string,
+  name: string,
+  signal?: AbortSignal,
+): Promise<File> {
+  const url = URL.createObjectURL(
+    new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
+  );
   const image = new Image();
   try {
     await new Promise<void>((resolve, reject) => {
@@ -193,11 +205,7 @@ export async function planImage(
           "image/png",
         ),
       );
-      return new File(
-        [blob],
-        `dream-home-floor-${project.floors.findIndex((floor) => floor.id === floorId) + 1}.png`,
-        { type: "image/png" },
-      );
+      return new File([blob], name, { type: "image/png" });
     } finally {
       canvas.width = canvas.height = 1;
     }
