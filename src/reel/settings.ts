@@ -3,7 +3,7 @@
 import type { SceneView } from "../scene/types";
 import type { MoodId } from "../photo/settings";
 
-export type ReelStyle = "grand" | "quick";
+export type ReelStyle = "grand" | "full" | "quick";
 export type ReelMood = "day" | "golden" | "night" | "diwali";
 export type ReelMusic = "morning" | "festive" | "night" | "none";
 
@@ -13,9 +13,11 @@ export const REEL_FOV = 40;
 
 export const REEL_STYLES: Record<ReelStyle, { label: string; seconds: number }> = {
   grand: { label: "Grand tour 15 s", seconds: 15 },
+  /** Every main room at an easy pace; its length follows the rooms (about 20 to 30 s). */
+  full: { label: "Every room 30 s", seconds: 30 },
   quick: { label: "Quick 8 s", seconds: 8 },
 };
-export const STYLE_ORDER: ReelStyle[] = ["grand", "quick"];
+export const STYLE_ORDER: ReelStyle[] = ["grand", "full", "quick"];
 
 /** Each mood's light and the photo finish (grade, glow, vignette) it borrows. */
 export const REEL_MOODS: Record<ReelMood, { label: string; hour: number; finish: MoodId; festive: boolean }> = {
@@ -87,16 +89,17 @@ export type ReelTestHook = {
 export const reelTestHook = () => (globalThis as { __dreamHomeReelTest?: ReelTestHook }).__dreamHomeReelTest;
 
 /**
- * Phones film 720 × 1280 with one sample a frame and quarter-cost ambient
- * occlusion; desktops 1080 × 1920 with up to three, kept only while filming
- * stays within its time budget.
+ * Phones film 720 × 1280 with up to two samples a frame (one alone crawls at
+ * edges as the camera moves) and quarter-cost ambient occlusion; desktops
+ * 1080 × 1920 with up to three. Samples are kept only while filming stays
+ * within its time budget, which is for a 15 s reel and grows with longer ones.
  */
 export function reelQuality({ phone }: { phone: boolean }): ReelQuality {
   const test = reelTestHook();
   return {
     width: test?.width ?? (phone ? 720 : 1080),
     height: test?.height ?? (phone ? 1280 : 1920),
-    samples: test?.samples ?? (phone ? 1 : 3),
+    samples: test?.samples ?? (phone ? 2 : 3),
     shadowSize: phone ? 2048 : 4096,
     aoHalfRes: phone,
     budget: phone ? 90 : 30,

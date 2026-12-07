@@ -57,30 +57,45 @@ type TourRoom = { floor: Floor; room: Room };
 /**
  * The rooms the tour visits: the living room, kitchen, main bedroom and the
  * pooja room if there is one (the biggest of each kind). A quick reel shows
- * two: the living room and the main bedroom (else the kitchen).
+ * two: the living room and the main bedroom (else the kitchen). The full tour
+ * walks through the home in the order a guest would: living, dining, kitchen,
+ * pooja, then up to three bedrooms, biggest first; six rooms at most.
  */
 export function tourRooms(project: Project, style: ReelStyle): TourRoom[] {
   const all = project.floors.flatMap((floor) => floor.rooms.map((room) => ({ floor, room })));
   const area = (p: TourRoom) => p.room.bounds.w * p.room.bounds.d;
-  const biggest = (test: (r: Room) => boolean) =>
-    all.filter((p) => test(p.room)).sort((a, b) => area(b) - area(a) || a.room.id.localeCompare(b.room.id))[0];
+  const ranked = (test: (r: Room) => boolean) =>
+    all.filter((p) => test(p.room)).sort((a, b) => area(b) - area(a) || a.room.id.localeCompare(b.room.id));
+  const biggest = (test: (r: Room) => boolean) => ranked(test)[0];
   const living = biggest((r) => r.kind === "living") ?? biggest((r) => r.kind === "dining");
   const kitchen = biggest((r) => r.kind === "kitchen");
   const bedroom = biggest((r) => r.kind === "bedroom");
   const pooja = biggest((r) => POOJA.test(r.name));
-  const wanted = style === "grand" ? [living, kitchen, bedroom, pooja] : [living, bedroom, kitchen];
+  const wanted =
+    style === "grand"
+      ? [living, kitchen, bedroom, pooja]
+      : style === "full"
+        ? [living, biggest((r) => r.kind === "dining"), kitchen, pooja, ...ranked((r) => r.kind === "bedroom").slice(0, 3)]
+        : [living, bedroom, kitchen];
   const picks: TourRoom[] = [];
   for (const p of wanted) if (p && !picks.some((q) => q.room.id === p.room.id)) picks.push(p);
-  return picks.slice(0, style === "grand" ? 4 : 2);
+  return picks.slice(0, style === "grand" ? 4 : style === "full" ? 6 : 2);
 }
 
 /** Relative lengths of the shots around the rooms (they share what the rooms leave). */
 const WEIGHTS: Record<ReelStyle, Partial<Record<ShotKind, number>>> = {
   grand: { establish: 2.5, approach: 1.9, reveal: 1.9, night: 1.8, end: 2.4 },
+  full: { establish: 2.5, approach: 1.9, reveal: 1.9, night: 1.8, end: 2.4 },
   quick: { establish: 2.2, reveal: 1.6, end: 2.0 },
 };
-/** Seconds per room: 2 s each for a short tour, a little less for four rooms. */
-const roomSeconds = (style: ReelStyle, count: number) => (style === "quick" ? 1.5 : [2, 2, 2, 1.8, 1.6][count]);
+/**
+ * Seconds per room: 2 s each for a short tour, a little less for four rooms.
+ * The full tour lingers: about 3 s, long enough to take a room in.
+ */
+const roomSeconds = (style: ReelStyle, count: number) =>
+  style === "quick" ? 1.5 : style === "full" ? (count <= 4 ? 3.2 : count === 5 ? 3 : 2.8) : [2, 2, 2, 1.8, 1.6][count];
+/** In the full tour, the shots around the rooms share this many seconds. */
+const FULL_AROUND = 11;
 const CROSSFADE = 0.35;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -249,9 +264,10 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
   // 2. The grand tour goes in at the front door: a walk at eye level from the
   //    porch into the first room. Where the way in is blocked, it pushes in to
   //    the door from the street instead.
-  const door = style === "grand" ? mainDoor(project) : null;
+  const tour = style !== "quick";
+  const door = tour ? mainDoor(project) : null;
   const ground = [...project.floors].sort((a, b) => a.elevation - b.elevation)[0];
-  const walk = style === "grand" ? entryWalk(project) : null;
+  const walk = tour ? entryWalk(project) : null;
   if (walk && ground) {
     const world = (p: { x: number; z: number }, y: number): Vec3 => [p.x / 100 - project.plot.width / 200, y, p.z / 100 - project.plot.depth / 200];
     const eye = floorBase(ground) + EYE_HEIGHT / 100;
@@ -326,7 +342,7 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
   // 4. The rooms: each the hero of the dollhouse, with a slow dolly and its name.
   const rooms = tourRooms(project, style);
   const many = project.floors.length > 1;
-  for (const { floor, room } of rooms) {
+  for (const [index, { floor, room }] of rooms.entries()) {
     const view: SceneView = {
       ...open,
       floor: floor.id,
@@ -335,6 +351,8 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
     };
     const box = roomBox(project, view, floor.id, room.id)!;
     const diagonal = roomHeroPose(hero).azimuth;
+    // Every other room drifts the other way, so a run of rooms doesn't feel like one long pan.
+    const sweep = index % 2 ? -1 : 1;
     add(
       {
         kind: "room",
@@ -342,8 +360,8 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
         view,
         hour: light.hour,
         finish: light.finish,
-        from: further(framed(box, { azimuth: diagonal - 9 * DEG, polar: 46 * DEG }, aspect, 0.06), 1.12),
-        to: further(framed(box, { azimuth: diagonal + 7 * DEG, polar: 40 * DEG }, aspect, 0.06), 0.98),
+        from: further(framed(box, { azimuth: diagonal - sweep * 9 * DEG, polar: 46 * DEG }, aspect, 0.06), 1.12),
+        to: further(framed(box, { azimuth: diagonal + sweep * 7 * DEG, polar: 40 * DEG }, aspect, 0.06), 0.98),
         ease: "inOut",
         room: { floorId: floor.id, roomId: room.id, name: room.name, floorName: many ? floor.name : undefined },
         status: `Filming your ${lowerFirst(room.name)}…`,
@@ -354,7 +372,7 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
   }
 
   // 5. The night pull-back (grand tour): windows glow and the lamps come on.
-  if (style === "grand")
+  if (tour)
     add(
       {
         kind: "night",
@@ -375,10 +393,10 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
   //    over the night view drifting on (grand) or a pull-back in the mood's light (quick).
   const last = drafts[drafts.length - 1];
   const endFrom =
-    style === "grand" && last.kind === "night"
+    tour && last.kind === "night"
       ? last.to
       : further(framed(house, { azimuth: hero.azimuth + 6 * DEG, polar: 62 * DEG }, aspect), 0.96);
-  const endLight = style === "grand" ? night : light;
+  const endLight = tour ? night : light;
   add(
     {
       kind: "end",
@@ -388,7 +406,7 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
       finish: endLight.finish,
       from: endFrom,
       to:
-        style === "grand"
+        tour
           ? { ...endFrom, azimuth: endFrom.azimuth + 3 * DEG, distance: endFrom.distance * 1.03 }
           : further(framed(plot, { azimuth: hero.azimuth - 2 * DEG, polar: 56 * DEG }, aspect), 1.02),
       ease: "out",
@@ -399,8 +417,8 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
   );
 
   // Timing: rooms keep their seconds, the other shots share what's left by weight.
-  const total = REEL_STYLES[style].seconds;
   const fixed = drafts.reduce((s, d) => s + (d.seconds ?? 0), 0);
+  const total = style === "full" ? Math.max(REEL_STYLES.grand.seconds, fixed + FULL_AROUND) : REEL_STYLES[style].seconds;
   const weights = drafts.reduce((s, d) => s + (d.weight ?? 0), 0);
   const scale = (options.seconds ?? total) / total;
   let start = 0;

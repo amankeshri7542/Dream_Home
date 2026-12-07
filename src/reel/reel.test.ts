@@ -67,7 +67,7 @@ describe("reelPath", () => {
     expect(reelPath(p, options)).toEqual(reelPath(p, options));
   });
 
-  it("runs 15 seconds for the grand tour and 8 for the quick one, shots back to back", () => {
+  it("runs 15 seconds for the grand tour, 8 for the quick one and up to 30 for every room, shots back to back", () => {
     for (const style of ["grand", "quick"] as const)
       for (const { path } of paths(style)) {
         expect(path.seconds).toBeCloseTo(REEL_STYLES[style].seconds, 6);
@@ -78,6 +78,19 @@ describe("reelPath", () => {
           t += shot.duration;
         }
       }
+    // The full tour runs as long as its rooms need: about 3 s each, 30 s at most.
+    for (const { project, path } of paths("full")) {
+      const rooms = path.shots.filter((s) => s.kind === "room");
+      expect(rooms.length).toBe(tourRooms(project, "full").length);
+      expect(path.seconds).toBeGreaterThanOrEqual(15 - 1e-6);
+      expect(path.seconds).toBeLessThanOrEqual(31);
+      for (const room of rooms) expect(room.duration).toBeGreaterThanOrEqual(2.8);
+      let t = 0;
+      for (const shot of path.shots) {
+        expect(shot.start).toBeCloseTo(t, 6);
+        t += shot.duration;
+      }
+    }
     // Tests can ask for a one-second reel; everything scales.
     const short = reelPath(createPreset("compact"), { aspect: STORY, style: "quick", mood: "day", livedIn: false, seconds: 1 });
     expect(short.seconds).toBeCloseTo(1, 6);
@@ -120,12 +133,21 @@ describe("reelPath", () => {
         expect(shot.duration).toBeLessThanOrEqual(2);
       }
     }
+    // The full tour: in a guest's order, every bedroom up to three, six rooms at most.
+    for (const { project } of paths("full")) {
+      const chosen = tourRooms(project, "full");
+      expect(chosen.length).toBeLessThanOrEqual(6);
+      const bedrooms = project.floors.flatMap((f) => f.rooms).filter((r) => r.kind === "bedroom").length;
+      expect(chosen.filter((c) => c.room.kind === "bedroom").length).toBe(Math.min(3, bedrooms));
+      const firstBed = chosen.findIndex((c) => c.room.kind === "bedroom");
+      if (firstBed >= 0) expect(chosen.slice(firstBed).every((c) => c.room.kind === "bedroom")).toBe(true);
+    }
     // The AI homes asked for a pooja room, and the tour finds it.
     expect(pooja).toBeGreaterThanOrEqual(2);
   });
 
   it("keeps the camera looking at the plot, above ground, and never inside the house", () => {
-    for (const style of ["grand", "quick"] as const)
+    for (const style of ["grand", "full", "quick"] as const)
       for (const { project, path } of paths(style)) {
         const plot = plotBox(project);
         for (const { shot, position, target } of samples(path)) {
@@ -311,7 +333,7 @@ describe("the end card", () => {
   });
 
   it("phones film smaller and quicker than desktops", () => {
-    expect(reelQuality({ phone: true })).toMatchObject({ width: 720, height: 1280, samples: 1, budget: 90, aoHalfRes: true });
+    expect(reelQuality({ phone: true })).toMatchObject({ width: 720, height: 1280, samples: 2, budget: 90, aoHalfRes: true });
     expect(reelQuality({ phone: false })).toMatchObject({ width: 1080, height: 1920, samples: 3, budget: 30, aoHalfRes: false });
   });
 });

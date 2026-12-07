@@ -104,6 +104,8 @@ export async function film(context: FilmContext): Promise<FilmResult> {
     ));
   const path = reelPath(context.project, { aspect: W / H, style: job.style, mood: job.mood, livedIn: job.livedIn, seconds: job.seconds });
   const total = Math.max(1, Math.round(path.seconds * FPS));
+  // The budget is for a 15 s reel: a longer one may take proportionally longer.
+  const budget = job.budget * Math.max(1, path.seconds / 15);
   const words = { title: job.title, link: job.link, appUrl: job.appUrl, score: job.score ?? null };
 
   // The live thumbnail is the encoder's own canvas.
@@ -231,7 +233,7 @@ export async function film(context: FilmContext): Promise<FilmResult> {
         } else paced.frames++;
         if (samples > 1 && paced.frames >= 12) {
           const perFrame = (performance.now() - paced.since) / paced.frames;
-          if (performance.now() - begun + perFrame * (total - frame) > job.budget * 1000) samples--;
+          if (performance.now() - begun + perFrame * (total - frame) > budget * 1000) samples--;
           paced.since = performance.now();
           paced.frames = 0;
         }

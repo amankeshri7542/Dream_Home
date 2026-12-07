@@ -11,6 +11,7 @@ import { BADGES, homeScore } from "../insights/score";
 import { vastuReport } from "../insights/vastu";
 import { linkFor, shareUrl } from "../share/links";
 import { liveLink } from "../share/publish";
+import { reelPath } from "./path";
 import { Icon } from "../ui/icons";
 import { Button, Field, IconButton } from "../ui/primitives";
 import {
@@ -75,6 +76,12 @@ export default function ReelStudio({
   const [showLink, setShowLink] = useState(!!existing);
   const [phase, setPhase] = useState<Phase>({ kind: "setup" });
   const progress = useSyncExternalStore(feed.subscribe, feed.get, feed.get);
+  // "Every room" lasts as long as this home's rooms need, so its chip says how long.
+  const fullSeconds = useMemo(
+    () => Math.round(reelPath(project, { aspect: 9 / 16, style: "full", mood: "golden", livedIn: false }).seconds),
+    [project],
+  );
+  const styleLabel = (s: ReelStyle) => (s === "full" ? `Every room ${fullSeconds} s` : REEL_STYLES[s].label);
   const url = useMemo(() => (phase.kind === "done" ? URL.createObjectURL(phase.blob) : ""), [phase]);
   // A finished video gets the happy sound.
   useEffect(() => {
@@ -223,7 +230,7 @@ export default function ReelStudio({
                 enterKeyHint="done"
               />
             </Field>
-            <Chips label="Style" value={style} options={STYLE_ORDER.map((s) => ({ value: s, label: REEL_STYLES[s].label }))} onChange={setStyle} />
+            <Chips label="Style" value={style} options={STYLE_ORDER.map((s) => ({ value: s, label: styleLabel(s) }))} onChange={setStyle} />
             <Chips label="Mood" value={mood} options={MOOD_ORDER.map((m) => ({ value: m, label: REEL_MOODS[m].label }))} onChange={chooseMood} />
             <Chips
               label="Music"
