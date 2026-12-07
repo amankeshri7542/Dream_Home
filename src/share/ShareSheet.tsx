@@ -4,7 +4,7 @@
 // a tap.
 import { useEffect, useMemo, useState } from "react";
 import { Dialog, DialogHeading, Switch } from "../components/Controls";
-import { download } from "../domain/export";
+import { downloadHome } from "../domain/export";
 import { useEditor } from "../editor/EditorProvider";
 import { Icon } from "../ui/icons";
 import { Button } from "../ui/primitives";
@@ -49,7 +49,10 @@ export function ShareSheet({
     let live = true;
     void shareStats(link.id, link.token).then((r) => {
       if (!live) return;
-      if (r.ok) return setStats({ views: r.views, remixes: r.remixes });
+      if (r.ok) {
+        if (r.hidden) setProblem("This link was paused after a report, so it won’t open for others. Tap “Stop sharing this link”, then make a new one.");
+        return setStats({ views: r.views, remixes: r.remixes });
+      }
       // The link is gone on the server (stopped elsewhere, or the store was
       // reset): don't offer a dead link; offer a new one.
       if (r.reason === "missing" || r.reason === "forbidden") {
@@ -142,7 +145,8 @@ export function ShareSheet({
               onFocus={(e) => e.currentTarget.select()}
             />
             <div className="dh-share-actions">
-              <Button variant="primary" size="lg" icon={Icon.share} onClick={() => void send()}>
+              {/* Once the home has changed, updating comes first: the link still shows the old version. */}
+              <Button variant={changed ? "secondary" : "primary"} size="lg" icon={Icon.share} onClick={() => void send()}>
                 Send link
               </Button>
               <Button variant="secondary" size="lg" icon={Icon.duplicate} onClick={() => void copy()}>
@@ -159,8 +163,8 @@ export function ShareSheet({
             </div>
             {stats && (
               <p className="dh-share-stats" aria-live="polite">
-                <span>👀 {stats.views} {stats.views === 1 ? "view" : "views"}</span>
-                <span>🔁 {stats.remixes} {stats.remixes === 1 ? "remix" : "remixes"}</span>
+                <span><span aria-hidden>👀</span> {stats.views} {stats.views === 1 ? "view" : "views"}</span>
+                <span><span aria-hidden>🔁</span> {stats.remixes} {stats.remixes === 1 ? "remix" : "remixes"}</span>
               </p>
             )}
             {changed && (
@@ -236,13 +240,13 @@ export function ShareSheet({
           <button
             type="button"
             className="menu-row"
-            onClick={() =>
-              download(new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }), "dream-home.json")
-            }
+            onClick={() => {
+              downloadHome(project);
+              notify("Saved to your downloads. Open it later with “Open a saved file”.", "success");
+            }}
           >
             <Icon.download size={21} aria-hidden />
-            Backup file
-            <Icon.right size={17} aria-hidden />
+            Save a backup file
           </button>
         </section>
       </div>

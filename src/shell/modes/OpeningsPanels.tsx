@@ -207,7 +207,7 @@ export function OpeningInspector() {
       <div className="dh-nudge" role="group" aria-label="Slide along the wall">
         <span>
           <strong>Slide along the wall</strong>
-          <small>10 cm each tap</small>
+          <small>{unit === "ft" ? "About 4 in" : "10 cm"} each tap</small>
         </span>
         <div>
           <IconButton icon={wall.axis === "x" ? Icon.left : Icon.up} label="Slide back" onClick={() => slide(-10)} />

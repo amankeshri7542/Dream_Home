@@ -144,6 +144,15 @@
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
+  /* In bigger text a long label ("Duplicate") wraps under itself instead of
+     running into its neighbour. */
+  :root:is([data-text="large"], [data-text="extra"]) .dh-studio-panel .dh-dock .dh-tool-label {
+    white-space: normal;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    text-align: center;
+    line-height: 1.05;
+  }
   /* In the panel the bar sits at the top, so its More menu opens downward. */
   .dh-studio-panel .dh-dock-wrap {
     position: relative;

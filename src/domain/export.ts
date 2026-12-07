@@ -214,6 +214,23 @@ export async function svgImage(
     URL.revokeObjectURL(url);
   }
 }
+/** A backup file named after the home ("gupta-niwas.json"), so several homes don't all save as one name. */
+export function homeFileName(project: { name: string }) {
+  const slug = project.name
+    .normalize("NFKD")
+    .replace(/[^\w\s-]/g, "")
+    .trim()
+    .replace(/[\s_]+/g, "-")
+    .toLowerCase()
+    .slice(0, 40);
+  return `${slug || "dream-home"}.json`;
+}
+
+/** Saves the whole home as a file that "Open a saved file" reads back. */
+export function downloadHome(project: { name: string }) {
+  download(new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }), homeFileName(project));
+}
+
 export function download(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob),
     link = document.createElement("a");

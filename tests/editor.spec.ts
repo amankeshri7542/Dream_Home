@@ -217,7 +217,7 @@ test("legacy version-one JSON imports and backup roundtrips; malformed files pre
     .getByRole("button", { name: "Save a copy of my home", exact: true })
     .click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toBe("dream-home.json");
+  expect(download.suggestedFilename()).toMatch(/^[a-z0-9-]+\.json$/);
   expect(JSON.parse(await readFile((await download.path())!, "utf8"))).toEqual(
     legacy,
   );

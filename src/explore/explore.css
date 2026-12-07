@@ -145,7 +145,7 @@
     justify-content: center;
     gap: 6px;
     min-width: 0;
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 10px;
     border: 1px solid var(--dh-hud-line);
     border-radius: var(--dh-radius-pill);

@@ -256,6 +256,7 @@ export function DecorateRoomPanel({
                     `Auto-furnish ${room.name}`,
                     {
                       notice: `${room.name} is furnished automatically again.`,
+                      undoable: true,
                     },
                   )
                 }

@@ -212,7 +212,7 @@ export function createBlueprint(request: BlueprintRequest): EditResult {
     return {
       ok: false,
       error:
-        "The open margin leaves too little building space. Increase the plot or reduce the sketch margin.",
+        "The open space around the house leaves too little room to build. Try a bigger plot or a smaller open margin.",
     };
   const transform = (r: Rect): Rect =>
     road === "north"
@@ -270,7 +270,7 @@ export function createBlueprint(request: BlueprintRequest): EditResult {
     });
   const fail = (details: string): EditResult => ({
     ok: false,
-    error: `This arrangement cannot fit ${details} on this plot. Try a larger plot, a smaller sketch margin, or change the requested counts. Your counts have not been reduced.`,
+    error: `This home cannot fit ${details} on this plot. Try a bigger plot or fewer rooms. Your counts have not been reduced.`,
   });
   if (
     coreDepth &&

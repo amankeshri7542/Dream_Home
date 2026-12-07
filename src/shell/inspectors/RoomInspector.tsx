@@ -154,7 +154,7 @@ export function RoomInspector() {
         <div className="dh-nudge" role="group" aria-label="Move a little">
           <span>
             <strong>Move a little</strong>
-            <small>10 cm each tap</small>
+            <small>{unit === "ft" ? "About 4 in" : "10 cm"} each tap</small>
           </span>
           <div>
             <IconButton icon={Icon.left} label="Move left" onClick={() => actions.nudge(-10, 0)} />
@@ -252,7 +252,7 @@ export function RoomInspector() {
               ))}
           </select>
         </Field>
-        {project.units.length > 0 && (
+        {project.units.length > 1 && (
           <Field label="Move room to group">
             <select
               aria-label="Move room to group"

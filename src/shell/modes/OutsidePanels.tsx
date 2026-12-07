@@ -403,7 +403,7 @@ export function LandscapeInspector() {
       <div className="dh-nudge" role="group" aria-label="Move a little">
         <span>
           <strong>Move a little</strong>
-          <small>50 cm each tap</small>
+          <small>{unit === "ft" ? "About 1½ ft" : "50 cm"} each tap</small>
         </span>
         <div>
           <IconButton icon={Icon.left} label="Move left" onClick={() => nudge(-50, 0)} />

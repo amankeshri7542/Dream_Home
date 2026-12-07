@@ -40,6 +40,9 @@ async function call<T>(
     if (body && typeof body.ok === "boolean") return body as ({ ok: true } & T) | Failure;
     return { ok: false, reason: "busy", message: "Sharing didn’t answer properly. Please try again." };
   } catch {
+    // A slow connection times out; only a failed request means offline.
+    if (limit.signal.aborted && navigator.onLine !== false)
+      return { ok: false, reason: "slow", message: "This is taking long on a slow connection. Please try again." };
     return OFFLINE;
   } finally {
     limit.done();

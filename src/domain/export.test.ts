@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPlanSvg } from "./export";
+import { buildPlanSvg, homeFileName } from "./export";
 import {
   balconyBounds,
   createPreset,
@@ -140,5 +140,13 @@ describe("one-floor family and architect image", () => {
         ...svg.matchAll(new RegExp(`data-opening="${kind}"`, "g")),
       ]).toHaveLength(expected);
     }
+  });
+});
+
+describe("homeFileName", () => {
+  it("names a backup after the home, and falls back for names with no letters", () => {
+    expect(homeFileName({ name: "Gupta Niwas" })).toBe("gupta-niwas.json");
+    expect(homeFileName({ name: "  Sharma’s 2BHK!  " })).toBe("sharmas-2bhk.json");
+    expect(homeFileName({ name: "घर" })).toBe("dream-home.json");
   });
 });

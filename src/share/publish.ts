@@ -64,7 +64,7 @@ export async function liveLink(
   if (existing.fingerprint === print) {
     const stats = await api.stats(existing.id, existing.token);
     if (stats.ok) {
-      if (stats.hidden) return { ok: false, message: "Your home’s link is paused after a report." };
+      if (stats.hidden) return { ok: false, message: "Your home’s link is paused after a report, so it won’t open for others. Stop sharing it in Share, then make a new one." };
       return { ok: true, link: existing, made: false };
     }
     if (stats.reason === "missing" || stats.reason === "forbidden") {

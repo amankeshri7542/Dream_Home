@@ -975,7 +975,7 @@
   }
   .dh-floors .dh-icon-btn {
     width: 44px;
-    height: 40px;
+    height: 44px;
   }
   .dh-floor-list {
     display: flex;
@@ -1159,7 +1159,7 @@
     color: var(--dh-crimson-700);
   }
   .dh-toast-action {
-    min-height: 40px;
+    min-height: 44px;
     padding: 0 14px;
     border: 0;
     border-radius: var(--dh-radius-pill);

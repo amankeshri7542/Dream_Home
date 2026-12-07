@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Download, Share2, Check } from "lucide-react";
 import type { Project } from "../domain/types";
 import { floorName, type Language, type Unit } from "../domain/display";
-import { download, planImage, svgImage } from "../domain/export";
+import { download, downloadHome, planImage, svgImage } from "../domain/export";
 import { buildFinishesSvg } from "../domain/handover";
 import { Segmented } from "../ui/primitives";
 import { DialogHeading } from "./Controls";
@@ -196,14 +196,7 @@ export default function SharePlan({
         )}
         <button
           className="text-link"
-          onClick={() =>
-            download(
-              new Blob([JSON.stringify(project, null, 2)], {
-                type: "application/json",
-              }),
-              "dream-home.json",
-            )
-          }
+          onClick={() => downloadHome(project)}
         >
           {"Download all floors as an editable project (.json)"}
         </button>

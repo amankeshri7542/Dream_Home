@@ -3,7 +3,7 @@ import GuidedStart from "../components/GuidedStart";
 import SharePlan from "../components/SharePlan";
 import { Dialog, DialogHeading, Switch } from "../components/Controls";
 import { parseProject } from "../domain/model";
-import { download } from "../domain/export";
+import { download, downloadHome } from "../domain/export";
 import type { Project } from "../domain/types";
 import type { Unit } from "../domain/display";
 import { friendlyError, useEditor, type EditorApi } from "../editor/EditorProvider";
@@ -167,12 +167,10 @@ export function DialogHost({
             </button>
             <button
               className="menu-row"
-              onClick={() =>
-                download(
-                  new Blob([JSON.stringify(project, null, 2)], { type: "application/json" }),
-                  "dream-home.json",
-                )
-              }
+              onClick={() => {
+                downloadHome(project);
+                editor.notify("Saved to your downloads. Open it later with “Open a saved file”.", "success");
+              }}
             >
               <Icon.download size={21} aria-hidden />
               Save a copy of my home
