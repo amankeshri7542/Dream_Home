@@ -77,12 +77,16 @@ export default function ReelStudio({
   const [showLink, setShowLink] = useState(!!existing);
   const [phase, setPhase] = useState<Phase>({ kind: "setup" });
   const progress = useSyncExternalStore(feed.subscribe, feed.get, feed.get);
-  // "Every room" lasts as long as this home's rooms need, so its chip says how long.
-  const fullSeconds = useMemo(
-    () => Math.round(reelPath(project, { aspect: 9 / 16, style: "full", mood: "golden", livedIn: false }).seconds),
+  // The tours last as long as this home's walk in and rooms need, so their chips say how long.
+  const seconds = useMemo(
+    () => ({
+      grand: Math.round(reelPath(project, { aspect: 9 / 16, style: "grand", mood: "golden", livedIn: false }).seconds),
+      full: Math.round(reelPath(project, { aspect: 9 / 16, style: "full", mood: "golden", livedIn: false }).seconds),
+    }),
     [project],
   );
-  const styleLabel = (s: ReelStyle) => (s === "full" ? `Every room ${fullSeconds} s` : REEL_STYLES[s].label);
+  const styleLabel = (s: ReelStyle) =>
+    s === "full" ? `Every room ${seconds.full} s` : s === "grand" ? `Grand tour ${seconds.grand} s` : REEL_STYLES[s].label;
   const url = useMemo(() => (phase.kind === "done" ? URL.createObjectURL(phase.blob) : ""), [phase]);
   // A finished video gets the happy sound.
   useEffect(() => {

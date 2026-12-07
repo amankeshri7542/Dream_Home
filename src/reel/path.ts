@@ -3,6 +3,9 @@
 // camera moves through it. Moves are kept in orbit terms (target, turn, tilt,
 // distance) and eased, so turns stay round and push-ins feel steady.
 import { mainDoor } from "../domain/entrance";
+import { floorForGeometry } from "../domain/core";
+import { resolveFurniture } from "../domain/furniture";
+import { deriveWalls } from "../domain/walls";
 import { buildColliders, EYE_HEIGHT, VISITOR_RADIUS, type Segment } from "../explore/walkPhysics";
 import type { Floor, Project, Room } from "../domain/types";
 import { DEFAULT_VIEW } from "../editor/state";
@@ -17,7 +20,7 @@ import { REEL_FOV, REEL_MOODS, REEL_STYLES, type ReelMood, type ReelStyle } from
 const DEG = Math.PI / 180;
 
 export type Orbit = { target: Vec3; azimuth: number; polar: number; distance: number };
-export type ShotKind = "establish" | "approach" | "walk" | "reveal" | "room" | "night" | "end";
+export type ShotKind = "establish" | "approach" | "walk" | "look" | "reveal" | "room" | "night" | "end";
 export type ReelShot = {
   kind: ShotKind;
   /** Shots with the same scene share a view and light: nothing changes between them. */
@@ -36,6 +39,8 @@ export type ReelShot = {
   ease: "inOut" | "out";
   /** Seconds of crossfade from the previous shot's last frame. */
   fadeIn: number;
+  /** Vertical field of view in degrees, when not REEL_FOV: wider indoors and at the door. */
+  fov?: number;
   room?: { floorId: string; roomId: string; name: string; floorName?: string };
   /** What the progress screen says while filming it. */
   status: string;
@@ -94,8 +99,11 @@ const WEIGHTS: Record<ReelStyle, Partial<Record<ShotKind, number>>> = {
  */
 const roomSeconds = (style: ReelStyle, count: number) =>
   style === "quick" ? 1.5 : style === "full" ? (count <= 4 ? 3.2 : count === 5 ? 3 : 2.8) : [2, 2, 2, 1.8, 1.6][count];
-/** In the full tour, the shots around the rooms share this many seconds. */
-const FULL_AROUND = 11;
+/**
+ * The shots around the rooms (outside, the reveal, night, the end card) share
+ * at least this many seconds, so the walk in and the rooms never squeeze them.
+ */
+const AROUND: Record<ReelStyle, number> = { grand: 8.5, full: 11, quick: 0 };
 const CROSSFADE = 0.35;
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -223,6 +231,78 @@ export function walkSeconds(walk: EntryWalk): number {
   return metres / average;
 }
 
+/**
+ * Indoors the lens is wider: REEL_FOV in a tall frame is only about 23°
+ * across, so walking in through a door showed little but the wall opposite.
+ * 70° tall is about 43° across, like a phone's wide camera held upright.
+ */
+export const INDOOR_FOV = 70;
+/** Horizontal field of view (radians) of a vertical field of view `fov` (degrees) at an aspect. */
+export const acrossFov = (fov: number, aspect: number) => 2 * Math.atan(Math.tan((fov * DEG) / 2) * aspect);
+/** How far (cm) a ray from (x, z) along (dx, dz) runs before it meets a wall, up to `max`. */
+function rayToWall(segments: Segment[], x: number, z: number, dx: number, dz: number, max: number) {
+  let best = max;
+  for (const s of segments) {
+    const ex = s.bx - s.ax,
+      ez = s.bz - s.az;
+    const den = dx * ez - dz * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((s.ax - x) * ez - (s.az - z) * ex) / den;
+    const u = ((s.ax - x) * dz - (s.az - z) * dx) / den;
+    if (t > 0 && u >= 0 && u <= 1) best = Math.min(best, t - s.half);
+  }
+  return Math.max(0, best);
+}
+/** Degrees per second the camera turns at most when it looks round the room. */
+export const LOOK_TURN = 40;
+/**
+ * After the walk in, which way to turn (radians, + is anticlockwise seen from
+ * above) to show the room rather than a bare wall: the view with the most open
+ * floor and furniture in it, turning as little as that allows. 0 when straight
+ * ahead is already the best view.
+ */
+export function lookAround(project: Project, walk: EntryWalk, aspect: number): number {
+  const floor = floorForGeometry(project, walk.floorId);
+  const walls = deriveWalls(floor, project.plot.road);
+  const segments = buildColliders(project, walk.floorId).segments;
+  const pieces = floor.rooms.flatMap((room) =>
+    resolveFurniture(room, walls).map((item) => ({ x: room.bounds.x + item.x, z: room.bounds.z + item.z })),
+  );
+  const at = walk.to;
+  const ahead = Math.atan2(walk.to.x - walk.from.x, walk.to.z - walk.from.z);
+  const half = acrossFov(INDOOR_FOV, aspect) / 2;
+  const score = (yaw: number) => {
+    // Open floor: the mean depth across the view, up to 7 m.
+    let depth = 0;
+    const rays = 9;
+    for (let i = 0; i < rays; i++) {
+      const a = yaw - half + (2 * half * i) / (rays - 1);
+      depth += rayToWall(segments, at.x, at.z, Math.sin(a), Math.cos(a), 700);
+    }
+    depth /= rays * 100;
+    // Furniture in view, in front of the nearest wall that way.
+    let seen = 0;
+    for (const p of pieces) {
+      const dx = p.x - at.x,
+        dz = p.z - at.z;
+      const off = Math.atan2(Math.sin(Math.atan2(dx, dz) - yaw), Math.cos(Math.atan2(dx, dz) - yaw));
+      const far = Math.hypot(dx, dz);
+      if (far < 40 || Math.abs(off) > half * 0.9) continue;
+      if (far <= rayToWall(segments, at.x, at.z, dx / far, dz / far, 1e5) + 30) seen++;
+    }
+    return depth + 0.6 * Math.min(seen, 6);
+  };
+  const base = score(ahead);
+  let best = { turn: 0, value: base };
+  for (let deg = -75; deg <= 75; deg += 5) {
+    if (!deg) continue;
+    // Turning costs a little, so a tie stays straight ahead.
+    const value = score(ahead + deg * DEG) - 0.012 * Math.abs(deg);
+    if (value > best.value + 0.25) best = { turn: deg * DEG, value };
+  }
+  return Math.abs(best.turn) < 10 * DEG ? 0 : best.turn;
+}
+
 export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
   const { aspect, style, mood } = options;
   const light = REEL_MOODS[mood];
@@ -295,9 +375,42 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
       to: aim(walk.to),
       ease: "inOut",
       glow: 0.4,
+      fov: INDOOR_FOV,
       status: "Stepping inside…",
       seconds: walkSeconds(walk),
     });
+    // Then stop and turn to the room, if straight ahead is a bare wall. The
+    // turn is in place: the orbit is a centimetre long, so the camera stays put.
+    const turn = lookAround(project, walk, aspect);
+    if (turn) {
+      const camera = world(walk.to, eye);
+      const pivot = (az: number): Orbit => {
+        const lookX = -Math.sin(az),
+          lookZ = -Math.cos(az);
+        const step = 0.01;
+        return {
+          target: [camera[0] + lookX * step * Math.sin(polar), camera[1] - step * Math.cos(polar), camera[2] + lookZ * step * Math.sin(polar)],
+          azimuth: az,
+          polar,
+          distance: step,
+        };
+      };
+      drafts.push({
+        kind: "look",
+        scene: sceneKey("walk", light.hour),
+        view: { ...outside, world: true, streetLife: false, walkFloorId: walk.floorId },
+        hour: light.hour,
+        finish: light.finish,
+        from: pivot(azimuth),
+        to: pivot(azimuth + turn),
+        ease: "inOut",
+        glow: 0.4,
+        fov: INDOOR_FOV,
+        status: "Looking around…",
+        // Eased, the turn peaks at π/2 times its average speed: keep that under LOOK_TURN.
+        seconds: Math.max(1.4, 0.6 + ((Math.abs(turn) / DEG) * (Math.PI / 2)) / LOOK_TURN),
+      });
+    }
   } else if (door && ground) {
     const [x, z] = door.axis === "x" ? [door.along, door.line] : [door.line, door.along];
     const at: Vec3 = [x / 100 - project.plot.width / 200, floorBase(ground) + 1.05, z / 100 - project.plot.depth / 200];
@@ -312,9 +425,11 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
         hour: light.hour,
         finish: light.finish,
         from: { target: [at[0], at[1] + 0.4, at[2]], azimuth: facing + swing * 14 * DEG, polar: 72 * DEG, distance: 13 },
-        to: { target: at, azimuth: facing, polar: 84 * DEG, distance: 5.5 },
+        // Wide enough to see the door with the front of the house around it.
+        to: { target: at, azimuth: facing, polar: 84 * DEG, distance: 6.5 },
         ease: "out",
         glow: 0.4,
+        fov: 55,
         status: "Walking up to the front door…",
         weight: WEIGHTS[style].approach,
       },
@@ -418,15 +533,17 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
 
   // Timing: rooms keep their seconds, the other shots share what's left by weight.
   const fixed = drafts.reduce((s, d) => s + (d.seconds ?? 0), 0);
-  const total = style === "full" ? Math.max(REEL_STYLES.grand.seconds, fixed + FULL_AROUND) : REEL_STYLES[style].seconds;
+  // The grand tour is 15 s unless its walk in and rooms need more; the full tour as long as its rooms need.
+  const total =
+    style === "quick" ? REEL_STYLES.quick.seconds : Math.max(REEL_STYLES[style === "full" ? "grand" : style].seconds, fixed + AROUND[style]);
   const weights = drafts.reduce((s, d) => s + (d.weight ?? 0), 0);
   const scale = (options.seconds ?? total) / total;
   let start = 0;
   const shots = drafts.map((draft, i): ReelShot => {
     const { weight, seconds, ...shot } = draft;
     const duration = (seconds ?? ((weight ?? 0) / weights) * (total - fixed)) * scale;
-    // A cut to a new camera dissolves from the last frame; the end card just carries on.
-    const continues = i > 0 && shot.kind === "end" && drafts[i - 1].kind === "night";
+    // A cut to a new camera dissolves from the last frame; the end card and the look round just carry on.
+    const continues = i > 0 && ((shot.kind === "end" && drafts[i - 1].kind === "night") || shot.kind === "look");
     const out = { ...shot, start, duration, fadeIn: i === 0 || continues ? 0 : Math.min(CROSSFADE, duration / 3) };
     start += duration;
     return out;

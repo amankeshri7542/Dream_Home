@@ -12,8 +12,9 @@ export const FPS = 30;
 export const REEL_FOV = 40;
 
 export const REEL_STYLES: Record<ReelStyle, { label: string; seconds: number }> = {
+  /** At least 15 s; longer when the walk in and the rooms need it. */
   grand: { label: "Grand tour 15 s", seconds: 15 },
-  /** Every main room at an easy pace; its length follows the rooms (about 20 to 30 s). */
+  /** Every main room at an easy pace; its length follows the walk in and the rooms (about 20 to 34 s). */
   full: { label: "Every room 30 s", seconds: 30 },
   quick: { label: "Quick 8 s", seconds: 8 },
 };

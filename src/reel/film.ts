@@ -192,7 +192,9 @@ export async function film(context: FilmContext): Promise<FilmResult> {
       report(shot.status, true);
       clock = shot.start;
       if (shot.scene !== shown) await show(shot);
-      pipeline = createPipeline({ gl, scene, camera, width: W, height: H, sun: findSun(scene), shadowSize: job.shadowSize, aoHalfRes: job.aoHalfRes });
+      camera.fov = shot.fov ?? REEL_FOV;
+      camera.updateProjectionMatrix();
+            pipeline = createPipeline({ gl, scene, camera, width: W, height: H, sun: findSun(scene), shadowSize: job.shadowSize, aoHalfRes: job.aoHalfRes });
       paintWords(compositor.words, shot, words);
       compositor.wordsChanged();
       const finish = MOODS[shot.finish].finish;
