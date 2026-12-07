@@ -17,7 +17,7 @@ async function framesOver(page: Page, ms: number) {
   return (await bridge(page, (dh) => dh.frame)) - a;
 }
 
-type Hook = { width?: number; height?: number; seconds?: number; samples?: number; capture?: boolean; noVideo?: boolean };
+type Hook = { width?: number; height?: number; seconds?: number; samples?: number; capture?: boolean; noVideo?: boolean; fail?: boolean };
 async function reelTest(page: Page, hook: Hook) {
   await page.addInitScript((h) => ((window as unknown as { __dreamHomeReelTest: unknown }).__dreamHomeReelTest = h), hook);
 }
@@ -114,6 +114,19 @@ test("reel: a browser that can't encode video is offered a photo instead", async
   await expect(studio.getByText("This browser can’t make videos yet.")).toBeVisible({ timeout: 20_000 });
   await studio.getByRole("button", { name: "Take a photo instead" }).click();
   await expect(page.getByRole("dialog", { name: "Photo studio" })).toBeVisible();
+});
+
+test("reel: a video that doesn't finish offers a lighter one, then the Quick video", async ({ page }) => {
+  await reelTest(page, { width: 90, height: 160, seconds: 1, samples: 1, fail: true });
+  await seed(page, createPreset("compact"));
+  await expect.poll(() => bridge(page, (dh) => dh?.ready ?? false)).toBe(true);
+  const studio = await openStudio(page);
+  await studio.getByRole("button", { name: "Make my video" }).click();
+  await expect(studio.getByRole("alert")).toContainText("The video didn’t finish.", { timeout: 30_000 });
+  await studio.getByRole("button", { name: "Try a lighter video" }).click();
+  await expect(studio.getByRole("alert")).toContainText("still didn’t finish", { timeout: 30_000 });
+  await studio.getByRole("button", { name: "Choose the Quick video" }).click();
+  await expect(studio.getByRole("radio", { name: "Quick 8 s" })).toBeChecked();
 });
 
 test("reel: from Share on a phone, the video ends with the home's new link", async ({ page }) => {

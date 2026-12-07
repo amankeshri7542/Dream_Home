@@ -287,7 +287,7 @@ export function AppShell() {
         reelCancel.current = false;
         reelWaiter.current = resolve;
         reelFeed.set(null);
-        setReelJob({ id: Date.now(), ...reelQuality({ phone: !desktop }), ...settings });
+        setReelJob({ id: Date.now(), ...reelQuality({ phone: !desktop || !!settings.light }), ...settings });
       }),
     [desktop, reelCancel, reelFeed],
   );

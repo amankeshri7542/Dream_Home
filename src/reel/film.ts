@@ -238,6 +238,7 @@ export async function film(context: FilmContext): Promise<FilmResult> {
           paced.frames = 0;
         }
         report(shot.status);
+        if (test?.fail && frame > total / 2) throw new Error("Test: filming failed partway.");
       }
       if (finished) compositor.keep(finished.texture);
       pipeline.dispose();

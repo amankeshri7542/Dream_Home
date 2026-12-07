@@ -41,6 +41,7 @@ type Phase =
   | { kind: "linking" }
   | { kind: "filming" }
   | { kind: "done"; blob: Blob; link: string | null; note: string; audio: boolean }
+  | { kind: "failed"; light: boolean }
   | { kind: "unsupported" };
 
 const TITLE_MAX = 40;
@@ -138,7 +139,7 @@ export default function ReelStudio({
     if (!musicPicked) setMusic(MOOD_MUSIC[next]);
   };
 
-  const make = async () => {
+  const make = async (light = false) => {
     let link: string | null = null;
     let note = "";
     if (showLink) {
@@ -160,14 +161,18 @@ export default function ReelStudio({
       livedIn,
       link,
       appUrl: globalThis.location?.origin ?? "",
+      light,
     });
     if ("blob" in outcome) {
       if (!outcome.audio && music !== "none") note = [note, "This device made the video without music."].filter(Boolean).join(" ");
       return setPhase({ kind: "done", blob: outcome.blob, link, note, audio: outcome.audio });
     }
     if (outcome.error === "unsupported") return setPhase({ kind: "unsupported" });
+    if (outcome.error === "failed") {
+      feedback.error();
+      return setPhase({ kind: "failed", light });
+    }
     setPhase({ kind: "setup" });
-    if (outcome.error === "failed") notify("Couldn’t make the video on this device. Please try again.", "error");
   };
 
   const fileName = `${(title.trim() || project.name).replace(/[^\w\s-]/g, "").trim().replace(/\s+/g, "-").toLowerCase() || "dream-home"}-video.mp4`;
@@ -337,6 +342,37 @@ export default function ReelStudio({
             <p className="dh-photo-note">Sharing copies a caption to paste with it: “{reelCaption(phase.link)}”</p>
             <Button variant="ghost" full icon={Icon.sparkle} onClick={() => setPhase({ kind: "setup" })}>
               Make another
+            </Button>
+          </div>
+        )}
+        {phase.kind === "failed" && (
+          <div className="dh-reel-unsupported" role="alert">
+            <p>
+              {phase.light
+                ? "The video still didn’t finish. Close other apps and tabs, keep this screen on, and try the Quick 8 s video."
+                : "The video didn’t finish. This often happens when the screen turns off or the phone runs short of memory. A lighter video usually works."}
+            </p>
+            {!phase.light && (
+              <Button variant="primary" size="lg" full icon={Icon.video} onClick={() => void make(true)}>
+                Try a lighter video
+              </Button>
+            )}
+            {phase.light && style !== "quick" && (
+              <Button
+                variant="primary"
+                size="lg"
+                full
+                icon={Icon.video}
+                onClick={() => {
+                  setStyle("quick");
+                  setPhase({ kind: "setup" });
+                }}
+              >
+                Choose the Quick video
+              </Button>
+            )}
+            <Button variant="ghost" full onClick={() => setPhase({ kind: "setup" })}>
+              Back
             </Button>
           </div>
         )}

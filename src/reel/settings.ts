@@ -53,6 +53,8 @@ export type ReelSettings = {
   appUrl: string;
   /** The Home score and its badges' names, for the end card. */
   score?: { value: number; badges: string[] } | null;
+  /** Film at phone quality anywhere (the retry after a video didn't finish). */
+  light?: boolean;
 };
 export type ReelQuality = {
   width: number;
@@ -76,7 +78,8 @@ export type ReelProgress = { fraction: number; status: string; canvas?: HTMLCanv
 /**
  * End-to-end tests make tiny, short reels through `window.__dreamHomeReelTest`:
  * a size, a length, samples, keeping each shot's middle frame as a JPEG
- * (`capture`), or pretending the browser can't encode video (`noVideo`).
+ * (`capture`), pretending the browser can't encode video (`noVideo`), or a
+ * filming that fails partway (`fail`).
  */
 export type ReelTestHook = {
   width?: number;
@@ -85,6 +88,8 @@ export type ReelTestHook = {
   samples?: number;
   capture?: boolean;
   noVideo?: boolean;
+  /** Filming fails partway, as when a phone loses its graphics memory. */
+  fail?: boolean;
 };
 export const reelTestHook = () => (globalThis as { __dreamHomeReelTest?: ReelTestHook }).__dreamHomeReelTest;
 
@@ -95,6 +100,9 @@ export const reelTestHook = () => (globalThis as { __dreamHomeReelTest?: ReelTes
  * within its time budget, which is for a 15 s reel and grows with longer ones.
  */
 export function reelQuality({ phone }: { phone: boolean }): ReelQuality {
+  // Tablets and phones held sideways pass for desktops by width; a touch-first
+  // screen still films at phone quality, which its graphics memory can carry.
+  phone ||= globalThis.matchMedia?.("(pointer: coarse)").matches ?? false;
   const test = reelTestHook();
   return {
     width: test?.width ?? (phone ? 720 : 1080),
