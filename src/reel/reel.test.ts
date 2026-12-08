@@ -9,9 +9,9 @@ import { createBlueprint } from "../domain/blueprints";
 import { createPreset } from "../domain/model";
 import type { EditResult, Project } from "../domain/types";
 import { TEMPLATES, buildTemplate } from "../onboarding/templates";
-import { homeBox, plotBox, roomBox } from "../scene/camera/poses";
+import { heroPose, homeBox, plotBox, roomBox, roomHeroPose } from "../scene/camera/poses";
 import { PEAK, SAMPLE_RATE, makeMusic, swara } from "./music";
-import { INDOOR_FOV, LOOK_TURN, WALK_DOOR, WALK_TOP, entryWalk, insideBox, overlayAlpha, reelPath, scrimAt, shotCamera, tourRooms, type ReelPath } from "./path";
+import { INDOOR_FOV, LOOK_TURN, ROOM_POLARS, WALK_DOOR, WALK_TOP, entryWalk, insideBox, overlayAlpha, reelPath, roomSeen, scrimAt, shotCamera, tourRooms, type ReelPath } from "./path";
 import { INDIAN_HOMES, buildIndianHome } from "../onboarding/regional";
 import { VISITOR_RADIUS, buildColliders } from "../explore/walkPhysics";
 import { mainDoor } from "../domain/entrance";
@@ -279,6 +279,28 @@ describe("reelPath", () => {
         const { target } = shotCamera(shot, 0.5);
         expect(Math.hypot(target[0] - middle[0], target[2] - middle[1])).toBeLessThan(3);
       }
+  });
+
+  it("films each room from where its floor and furniture show, not the back of its own walls", () => {
+    let moved = 0,
+      higher = 0;
+    for (const { project, path } of paths("full"))
+      for (const shot of path.shots.filter((s) => s.kind === "room")) {
+        const floor = project.floors.find((f) => f.id === shot.room!.floorId)!;
+        const room = floor.rooms.find((r) => r.id === shot.room!.roomId)!;
+        const middle = roomSeen(project, shot.view, floor, room, shotCamera(shot, 0.5).position);
+        const end = roomSeen(project, shot.view, floor, room, shotCamera(shot, 1).position);
+        // Half the floor at least, even in a small pooja room, and most of what's in it.
+        expect(middle.floor).toBeGreaterThanOrEqual(0.5);
+        expect(middle.furniture).toBeGreaterThanOrEqual(0.75);
+        expect(end.furniture).toBeGreaterThanOrEqual(0.75);
+        const usual = roomHeroPose(heroPose(project.plot.road)).azimuth;
+        if (Math.abs(Math.atan2(Math.sin(shot.to.azimuth - usual), Math.cos(shot.to.azimuth - usual))) > Math.PI / 4) moved++;
+        if (shot.to.polar < (ROOM_POLARS[0][1] - 1) * (Math.PI / 180)) higher++;
+      }
+    // Some rooms (kitchens with counters along the near walls) turn to another corner, and small ones look from higher up.
+    expect(moved).toBeGreaterThan(0);
+    expect(higher).toBeGreaterThan(0);
   });
 
   it("uses the mood's light, with night falling for the grand tour's ending", () => {

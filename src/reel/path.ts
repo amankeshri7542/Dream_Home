@@ -13,7 +13,8 @@ import { aerialPose, frameBox, orbitPoint } from "../photo/framing";
 import type { MoodId } from "../photo/settings";
 import { nearestAngle, type Vec3 } from "../scene/camera/fit";
 import { heroPose, homeBox, plotBox, roomBox, roomHeroPose, type Box, type Pose } from "../scene/camera/poses";
-import { floorBase } from "../scene/coords";
+import { FLOOR_SURFACE, floorBase, plotOffset } from "../scene/coords";
+import { visibility } from "../scene/building/visibility";
 import type { SceneView } from "../scene/types";
 import { REEL_FOV, REEL_MOODS, REEL_STYLES, type ReelMood, type ReelStyle } from "./settings";
 
@@ -303,6 +304,104 @@ export function lookAround(project: Project, walk: EntryWalk, aspect: number): n
   return Math.abs(best.turn) < 10 * DEG ? 0 : best.turn;
 }
 
+/** Room shots start this high (polar, degrees) and settle lower; small rooms look from higher up. */
+export const ROOM_POLARS: ReadonlyArray<readonly [number, number]> = [
+  [46, 40],
+  [40, 34],
+  [34, 28],
+  [28, 22],
+];
+
+/**
+ * How much of a room a dollhouse camera sees past the room's own walls, which
+ * stand to the cut height: the share of its floor (0–1) and of its furniture
+ * (0–1, taken at seat height). A camera low over a small room, or on the side
+ * where the counters stand, mostly sees the back of a wall.
+ */
+export function roomSeen(
+  project: Project,
+  view: SceneView,
+  floor: Floor,
+  room: Room,
+  camera: Vec3,
+  pieces = resolveFurniture(room, deriveWalls(floorForGeometry(project, floor.id), project.plot.road)),
+) {
+  const [ox, , oz] = plotOffset(project);
+  const x0 = room.bounds.x / 100 + ox,
+    x1 = x0 + room.bounds.w / 100,
+    z0 = room.bounds.z / 100 + oz,
+    z1 = z0 + room.bounds.d / 100;
+  const vis = visibility(project, view);
+  const fy = floorBase(floor) + FLOOR_SURFACE;
+  const top = vis.cutActive && vis.top?.id === floor.id ? vis.cutY : fy + floor.height / 100;
+  const faces: [number, number, number, number][] = [
+    [0, x0, z0, z1],
+    [0, x1, z0, z1],
+    [2, z0, x0, x1],
+    [2, z1, x0, x1],
+  ];
+  const clear = (q: Vec3) => {
+    for (const [axis, at, lo, hi] of faces) {
+      const a = camera[axis],
+        b = q[axis];
+      if ((a - at) * (b - at) >= 0) continue;
+      const t = (at - a) / (b - a);
+      const other = axis === 0 ? 2 : 0;
+      const across = camera[other] + (q[other] - camera[other]) * t;
+      if (across >= lo && across <= hi && camera[1] + (q[1] - camera[1]) * t < top) return false;
+    }
+    return true;
+  };
+  let floorSeen = 0;
+  const N = 12;
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < N; j++)
+      if (clear([x0 + ((x1 - x0) * (i + 0.5)) / N, fy + 0.02, z0 + ((z1 - z0) * (j + 0.5)) / N])) floorSeen++;
+  const seen = pieces.filter((item) => clear([(room.bounds.x + item.x) / 100 + ox, fy + 0.5, (room.bounds.z + item.z) / 100 + oz])).length;
+  return { floor: floorSeen / (N * N), furniture: pieces.length ? seen / pieces.length : 1 };
+}
+
+/**
+ * The corner and height a room is filmed from. The home's usual diagonal
+ * unless another corner shows clearly more of the room (a kitchen's counters
+ * often line the near walls), then no higher than it takes to see most of the floor.
+ */
+export function roomShotAngles(
+  project: Project,
+  view: SceneView,
+  floor: Floor,
+  room: Room,
+  diagonal: number,
+  box: Box,
+  aspect: number,
+): { azimuth: number; polars: readonly [number, number] } {
+  const pieces = resolveFurniture(room, deriveWalls(floorForGeometry(project, floor.id), project.plot.road));
+  const look = (azimuth: number, polars: readonly [number, number]) => {
+    let floorSeen = 0,
+      furniture = 0;
+    for (const polar of polars) {
+      const o = framed(box, { azimuth, polar: polar * DEG }, aspect, 0.06);
+      const seen = roomSeen(project, view, floor, room, orbitPoint(o.target, o.azimuth, o.polar, o.distance), pieces);
+      floorSeen += seen.floor / polars.length;
+      furniture += seen.furniture / polars.length;
+    }
+    return { floor: floorSeen, furniture, value: furniture + 0.5 * floorSeen };
+  };
+  let azimuth = diagonal;
+  let best = look(diagonal, ROOM_POLARS[0]).value;
+  for (const turn of [90, -90, 180]) {
+    const other = diagonal + turn * DEG;
+    const value = look(other, ROOM_POLARS[0]).value;
+    // Another corner has to earn the change: the home's diagonal keeps the tour steady.
+    if (value > best + 0.15) {
+      best = value;
+      azimuth = Math.atan2(Math.sin(other), Math.cos(other));
+    }
+  }
+  for (const polars of ROOM_POLARS) if (look(azimuth, polars).floor >= 0.6) return { azimuth, polars };
+  return { azimuth, polars: ROOM_POLARS[ROOM_POLARS.length - 1] };
+}
+
 export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
   const { aspect, style, mood } = options;
   const light = REEL_MOODS[mood];
@@ -465,7 +564,7 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
       focus: { floorId: floor.id, roomId: room.id },
     };
     const box = roomBox(project, view, floor.id, room.id)!;
-    const diagonal = roomHeroPose(hero).azimuth;
+    const { azimuth: diagonal, polars } = roomShotAngles(project, view, floor, room, roomHeroPose(hero).azimuth, box, aspect);
     // Every other room drifts the other way, so a run of rooms doesn't feel like one long pan.
     const sweep = index % 2 ? -1 : 1;
     add(
@@ -475,8 +574,8 @@ export function reelPath(project: Project, options: ReelPathOptions): ReelPath {
         view,
         hour: light.hour,
         finish: light.finish,
-        from: further(framed(box, { azimuth: diagonal - sweep * 9 * DEG, polar: 46 * DEG }, aspect, 0.06), 1.12),
-        to: further(framed(box, { azimuth: diagonal + sweep * 7 * DEG, polar: 40 * DEG }, aspect, 0.06), 0.98),
+        from: further(framed(box, { azimuth: diagonal - sweep * 9 * DEG, polar: polars[0] * DEG }, aspect, 0.06), 1.12),
+        to: further(framed(box, { azimuth: diagonal + sweep * 7 * DEG, polar: polars[1] * DEG }, aspect, 0.06), 0.98),
         ease: "inOut",
         room: { floorId: floor.id, roomId: room.id, name: room.name, floorName: many ? floor.name : undefined },
         status: `Filming your ${lowerFirst(room.name)}…`,
